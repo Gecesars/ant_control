@@ -19,3 +19,7 @@ Todas as mudanças relevantes serão registradas neste arquivo.
   footprint, BOM, pacote fabril e firmware MicroPython de bring-up.
 - Dossiê `docs/STM32F405RG` com comparação Pico, pinagem, alimentação,
   mecânica, segurança, testes e plano da porta nativa.
+- AC-CTRL-F405 Rev B reroteada com sinais de 0,60 mm, alimentação de 1,50 mm,
+  VIN/VREL de 2,00 mm e exceção local auditada de 0,25 mm no ADS1115.
+- Captura ampliada do esquemático sem campos sobrepostos e montagem Pyboard
+  nativa FreeCAD/STEP com verificação dimensional e de colisões.

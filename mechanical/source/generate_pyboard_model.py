@@ -15,6 +15,7 @@ if freecad_root:
     sys.path.insert(0, f"{freecad_root}/usr/lib/freecad-python3/lib")
 
 import Part
+import Mesh
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -85,10 +86,15 @@ def main() -> int:
     )
 
     document.recompute()
-    Part.export(
-        [board_feature, *header_features, usb_feature, sd_feature, mcu_feature],
-        str(OUTPUT / "Pyboard_v1.1.step"),
-    )
+    model_features = [
+        board_feature,
+        *header_features,
+        usb_feature,
+        sd_feature,
+        mcu_feature,
+    ]
+    Part.export(model_features, str(OUTPUT / "Pyboard_v1.1.step"))
+    Mesh.export(model_features, str(OUTPUT / "Pyboard_v1.1.wrl"))
     print(f"Generated {OUTPUT / 'Pyboard_v1.1.step'}")
     return 0
 

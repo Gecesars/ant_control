@@ -8,7 +8,8 @@ forward/reflected baseada em ponte tandem-match e controladora intercambiável:
 Raspberry Pi Pico H (RP2040) ou Pyboard v1.1 (STM32F405RG), com interface local
 e USB.
 
-> **Estado: Rev A — pronto para protótipo, ainda não validado em potência.**
+> **Estado: placas originais Rev A e controladora Pyboard Rev B — protótipos,
+> ainda não validados em potência.**
 > Os arquivos foram verificados por ferramentas, simulação e testes de software,
 > mas o conjunto ainda precisa ser montado e ensaiado com VNA, carga fictícia e
 > potência crescente. Não conecte um transmissor ou amplificador antes de cumprir
@@ -29,12 +30,14 @@ e USB.
 | Alimentação | 11–15 Vcc, 2 A, negativo no chassi |
 | Gabinete | Alumínio, 380 × 280 × 130 mm, seção RF blindada |
 | Placas | RF 340 × 220 mm; controle 160 × 100 mm |
-| Controladoras | Pico H de referência; variante Pyboard v1.1 documentada |
+| Controladoras | Pico H Rev A; portadora Pyboard v1.1 AC-CTRL-F405 Rev B |
 
 ## Galeria do projeto
 
 As dez imagens abaixo são geradas diretamente das fontes KiCad e FreeCAD por
-`./tools/generate-readme-images.sh`.
+`./tools/generate-readme-images.sh`. Os esquemas são recortados ao conteúdo
+para manter o desenho legível; a vista Pyboard 3D vem da montagem FCStd/STEP
+dimensional verificada.
 
 | Pico H — esquema | Pyboard v1.1 — esquema |
 |---|---|
@@ -102,7 +105,8 @@ Para regenerar somente a variante STM32 sem substituir as PCBs originais:
 1. Leia `docs/safety.md`, `docs/manufacturing.md` e `docs/test-plan.md`.
 2. Revise o esquemático e rode ERC/DRC.
 3. Confirme encapsulamentos, estoque e substitutos da BOM.
-4. Fabrique somente a Rev A como protótipo.
+4. Fabrique somente unidades de protótipo: Rev A nas placas originais e Rev B
+   na portadora Pyboard.
 5. Faça testes sem RF, depois com VNA, 1 W, 5 W, 20 W e só então 100 W.
 
 ## Licenças

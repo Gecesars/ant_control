@@ -15,9 +15,13 @@ schematic_image() {
     local source=$1
     local stem=$2
     "$project_root/tools/kicad-cli.sh" sch export pdf \
-        --black-and-white -o "$work/$stem.pdf" "$source"
-    pdftoppm -png -singlefile -r 145 \
-        "$work/$stem.pdf" "$output/$stem" >/dev/null 2>&1
+        --black-and-white --exclude-drawing-sheet \
+        -o "$work/$stem.pdf" "$source"
+    pdftoppm -png -singlefile -r 200 \
+        "$work/$stem.pdf" "$work/$stem" >/dev/null 2>&1
+    PYTHONPATH="$eda_site${PYTHONPATH:+:$PYTHONPATH}" \
+        python3 "$project_root/tools/crop-white-image.py" \
+        "$work/$stem.png" "$output/$stem.png" --padding 70
 }
 
 layout_image() {
@@ -56,9 +60,9 @@ schematic_image \
 layout_image \
     "$project_root/hardware/control-board-pyboard/antenna-coupler-control-pyboard.kicad_pcb" \
     05-pyboard-pcb-layout
-render_board \
-    "$project_root/hardware/control-board-pyboard/antenna-coupler-control-pyboard.kicad_pcb" \
-    06-pyboard-pcb-3d
+PYTHONPATH="$eda_site${PYTHONPATH:+:$PYTHONPATH}" \
+    "$project_root/tools/freecadcmd.sh" \
+    -c "import runpy, sys; sys.argv=[r'render_pyboard_carrier.py', r'$output/06-pyboard-pcb-3d.png']; runpy.run_path(r'$project_root/mechanical/source/render_pyboard_carrier.py', run_name='__main__')"
 
 schematic_image \
     "$project_root/hardware/rf-board/antenna-coupler-rf.kicad_sch" \

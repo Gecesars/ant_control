@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Generate the Rev A native KiCad schematics and spacious two-layer PCBs.
+"""Generate native KiCad schematics and the Rev-A/Rev-B two-layer PCBs.
 
 The generated files remain editable in KiCad. Rerunning this script replaces
 them, so intentional GUI edits must be incorporated here before regeneration.
@@ -11,16 +11,25 @@ from __future__ import annotations
 import copy
 import argparse
 import json
+import math
 import os
 import re
 import sys
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Iterable
 
 import pcbnew
-from kiutils.items.common import Effects, Font, PageSettings, Position, Property, TitleBlock
+from kiutils.items.common import (
+    Effects,
+    Font,
+    Justify,
+    PageSettings,
+    Position,
+    Property,
+    TitleBlock,
+)
 from kiutils.items.schitems import (
     Connection,
     LocalLabel,
@@ -63,10 +72,21 @@ class SymbolSpec:
     datasheet: str = ""
     in_bom: bool = True
     on_board: bool = True
+    property_offsets: dict[
+        str, tuple[float, float, float, bool]
+    ] = field(default_factory=dict)
+    label_length: float = 5.08
+    label_size: float = 0.9
 
 
 class SchematicBuilder:
-    def __init__(self, project: str, title: str, paper: str = "A2") -> None:
+    def __init__(
+        self,
+        project: str,
+        title: str,
+        paper: str = "A2",
+        revision: str = "Rev A",
+    ) -> None:
         self.project = project
         self.sch = Schematic.create_new()
         self.sch.version = "20231120"
@@ -76,7 +96,7 @@ class SchematicBuilder:
         self.sch.titleBlock = TitleBlock(
             title=title,
             date="2026-07-26",
-            revision="Rev A",
+            revision=revision,
             company="Open hardware / antenna-coupler",
             comments={
                 1: "PROTOTYPE — validate with VNA and staged RF power",
@@ -126,6 +146,10 @@ class SchematicBuilder:
             symbol = copy.deepcopy(source)
         symbol.libId = lib_id
         symbol.extends = None
+        if library == "Connector_Generic":
+            # External net labels carry the actual interface names. Hiding the
+            # generic "Pin_1" names keeps dense carrier/header symbols legible.
+            symbol.pinNamesHide = True
         self.sch.libSymbols.append(symbol)
         self._embedded.add(lib_id)
 
@@ -221,6 +245,41 @@ class SchematicBuilder:
         self.specs.append(spec)
         self._embed(spec.library, spec.entry)
         library_symbol = self._raw_symbol(spec.library, spec.entry)
+        source = self._pin_source(spec.library, spec.entry)
+        pins = self._pins(source)
+        pin_sheet_y = [spec.y - pin.position.Y for pin in pins] or [spec.y]
+        symbol_top = min(pin_sheet_y)
+        symbol_bottom = max(pin_sheet_y)
+        horizontal_device = (
+            spec.library == "Device"
+            and len(
+                {
+                    round(float(pin.position.Y), 3)
+                    for pin in pins
+                }
+            )
+            == 1
+        )
+        if spec.library == "Device" and not horizontal_device:
+            default_properties = {
+                "Reference": (-6.0, -1.5, 0.0, False),
+                "Value": (6.0, 1.5, 0.0, False),
+            }
+        else:
+            default_properties = {
+                "Reference": (
+                    0.0,
+                    symbol_top - spec.y - 3.0,
+                    0.0,
+                    False,
+                ),
+                "Value": (
+                    0.0,
+                    symbol_bottom - spec.y + 3.0,
+                    0.0,
+                    False,
+                ),
+            }
         properties = copy.deepcopy(library_symbol.properties)
         if not properties and library_symbol.extends:
             properties = copy.deepcopy(
@@ -242,24 +301,52 @@ class SchematicBuilder:
             prop.position.Y += spec.y
             if prop.effects is None:
                 prop.effects = Effects(font=Font(width=1.27, height=1.27))
-            if prop.key in {"Footprint", "Datasheet", "Description"}:
+            if prop.key not in {"Reference", "Value"}:
                 prop.effects.hide = True
+            placement = spec.property_offsets.get(
+                prop.key,
+                default_properties.get(prop.key),
+            )
+            if placement is not None:
+                offset_x, offset_y, angle, hide = placement
+                prop.position = Position(
+                    spec.x + offset_x,
+                    spec.y + offset_y,
+                    angle,
+                )
+                prop.effects.hide = hide
+                if prop.key in {"Reference", "Value"}:
+                    prop.effects.font = Font(width=1.0, height=1.0)
         for key, value in wanted.items():
             if key not in found:
+                offset_x, offset_y, angle, hide = spec.property_offsets.get(
+                    key,
+                    default_properties.get(
+                        key,
+                        (
+                            0.0,
+                            0.0,
+                            0.0,
+                            key in {"Footprint", "Datasheet"},
+                        ),
+                    ),
+                )
                 properties.append(
                     Property(
                         key=key,
                         value=value,
-                        position=Position(spec.x, spec.y, 0),
+                        position=Position(
+                            spec.x + offset_x,
+                            spec.y + offset_y,
+                            angle,
+                        ),
                         effects=Effects(
                             font=Font(width=1.27, height=1.27),
-                            hide=key in {"Footprint", "Datasheet"},
+                            hide=hide,
                         ),
                     )
                 )
 
-        source = self._pin_source(spec.library, spec.entry)
-        pins = self._pins(source)
         instance = SchematicSymbol(
             libraryNickname=spec.library,
             entryName=spec.entry,
@@ -300,13 +387,33 @@ class SchematicBuilder:
             net = spec.nets.get(pin.number)
             if net:
                 outward = {
-                    0: (-2.54, 0.0),
-                    90: (0.0, 2.54),
-                    180: (2.54, 0.0),
-                    270: (0.0, -2.54),
-                }.get(int(pin.position.angle or 0) % 360, (-2.54, 0.0))
+                    0: (-spec.label_length, 0.0),
+                    90: (0.0, spec.label_length),
+                    180: (spec.label_length, 0.0),
+                    270: (0.0, -spec.label_length),
+                }.get(
+                    int(pin.position.angle or 0) % 360,
+                    (-spec.label_length, 0.0),
+                )
+                label_angle = {
+                    (-1, 0): 0,
+                    (1, 0): 180,
+                    (0, 1): 90,
+                    (0, -1): 270,
+                }[
+                    (
+                        int(math.copysign(1, outward[0]))
+                        if outward[0]
+                        else 0,
+                        int(math.copysign(1, outward[1]))
+                        if outward[1]
+                        else 0,
+                    )
+                ]
                 label_position = Position(
-                    position.X + outward[0], position.Y + outward[1], 0
+                    position.X + outward[0],
+                    position.Y + outward[1],
+                    label_angle,
                 )
                 self._guard_wire(
                     net, position, label_position, f"{spec.reference}.{pin.number}"
@@ -322,7 +429,12 @@ class SchematicBuilder:
                     LocalLabel(
                         text=net,
                         position=label_position,
-                        effects=Effects(font=Font(width=1.0, height=1.0)),
+                        effects=Effects(
+                            font=Font(
+                                width=spec.label_size,
+                                height=spec.label_size,
+                            )
+                        ),
                         uuid=uid(),
                     )
                 )
@@ -334,7 +446,10 @@ class SchematicBuilder:
             Text(
                 text=text,
                 position=Position(x, y, 0),
-                effects=Effects(font=Font(width=size, height=size)),
+                effects=Effects(
+                    font=Font(width=size, height=size),
+                    justify=Justify(horizontally="left"),
+                ),
                 uuid=uid(),
             )
         )
@@ -711,15 +826,38 @@ def build_control_schematic(
     )
     b = SchematicBuilder(
         project_name,
-        f"AC-CTRL-100 — protected power, {controller_name}, ADC and interfaces",
+        (
+            f"AC-CTRL-F405 — protected power, {controller_name}, ADC and interfaces"
+            if is_pyboard
+            else f"AC-CTRL-100 — protected power, {controller_name}, ADC and interfaces"
+        ),
         "A3",
+        revision="Rev B" if is_pyboard else "Rev A",
+    )
+    power_y = 38 if is_pyboard else 35
+    power_x = (
+        {
+            "J1": 30,
+            "F1": 78,
+            "Q1": 125,
+            "D1": 172,
+            "U6": 225,
+        }
+        if is_pyboard
+        else {
+            "J1": 25,
+            "F1": 55,
+            "Q1": 85,
+            "D1": 115,
+            "U6": 150,
+        }
     )
     b.note("11–15 V INPUT, PROTECTION AND 5 V CONVERSION", 18, 15, 1.7)
     b.add(conn("Conn_01x02", "J1", "11-15V DC IN",
                "Connector_Molex:Molex_Micro-Fit_3.0_43650-0200_1x02_P3.00mm_Horizontal",
-               25, 35, ["VIN_RAW", "GND"]))
+               power_x["J1"], power_y, ["VIN_RAW", "GND"]))
     b.add(passive("Fuse", "F1", "2A T", "Fuse:Fuseholder_Clip-5x20mm_Bel_FC-203-22_Lateral_P17.80x5.00mm_D1.17mm_Horizontal",
-                  55, 35, "VIN_RAW", "VIN_FUSED"))
+                  power_x["F1"], power_y, "VIN_RAW", "VIN_FUSED"))
     b.add(
         SymbolSpec(
             "Transistor_FET",
@@ -727,22 +865,30 @@ def build_control_schematic(
             "Q1",
             "IRF4905",
             "Package_TO_SOT_THT:TO-220-3_Vertical",
-            85,
-            35,
+            power_x["Q1"],
+            power_y,
             {"1": "GND", "2": "VREL", "3": "VIN_FUSED"},
             "https://www.infineon.com/dgdl/irf4905pbf.pdf",
+            property_offsets=(
+                {
+                    "Reference": (-8.0, -8.0, 0.0, False),
+                    "Value": (8.0, 8.0, 0.0, False),
+                }
+                if is_pyboard
+                else {}
+            ),
         )
     )
     b.add(passive("D_TVS", "D1", "1.5KE18A", "Diode_THT:D_DO-201AD_P15.24mm_Horizontal",
-                  115, 35, "VREL", "GND"))
+                  power_x["D1"], power_y, "VREL", "GND"))
     b.add(
         conn(
             "Conn_01x03",
             "U6",
             "OKI-78SR-5/1.5",
             "Converter_DCDC:Converter_DCDC_Murata_OKI-78SR_Vertical",
-            150,
-            35,
+            power_x["U6"],
+            power_y,
             ["VREL", "GND", "5V"],
         )
     )
@@ -790,16 +936,22 @@ def build_control_schematic(
                 "A1",
                 "MicroPython Pyboard v1.1",
                 "AC_RF:Pyboard_v1.1_Dual_1x16",
-                90,
-                115,
+                78,
+                135,
                 pyboard_nets,
                 "https://micropython.org/resources/PYBv11-schematics.pdf",
+                property_offsets={
+                    "Reference": (0.0, -26.0, 0.0, False),
+                    "Value": (0.0, 26.0, 0.0, False),
+                },
+                label_length=7.62,
+                label_size=0.85,
             )
         )
         b.note(
             "MMA7660 uses internal I2C1. Panel/ADS1115 use separate I2C2 on Y9/Y10.",
             18,
-            162,
+            180,
             1.1,
         )
     else:
@@ -848,13 +1000,19 @@ def build_control_schematic(
         )
     b.add(passive("R", "R13", "100K 1%",
                   "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
-                  160, 135, "VREL", "VIN_ADC"))
+                  165 if is_pyboard else 160,
+                  200 if is_pyboard else 135,
+                  "VREL", "VIN_ADC"))
     b.add(passive("R", "R15", "22K 1%",
                   "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
-                  185, 135, "VIN_ADC", "GND"))
+                  210 if is_pyboard else 185,
+                  200 if is_pyboard else 135,
+                  "VIN_ADC", "GND"))
     b.add(passive("R", "R16", "0R",
                   "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
-                  205, 135, "GND" if is_pyboard else "AGND", "GND"))
+                  255 if is_pyboard else 205,
+                  200 if is_pyboard else 135,
+                  "GND" if is_pyboard else "AGND", "GND"))
     b.add(
         SymbolSpec(
             "power",
@@ -862,17 +1020,21 @@ def build_control_schematic(
             "#FLG2001",
             "PWR_FLAG",
             "",
-            175,
-            35,
+            275 if is_pyboard else 175,
+            power_y,
             {"1": "5V"},
             in_bom=False,
             on_board=False,
+            property_offsets={
+                "Reference": (0.0, 0.0, 0.0, True),
+                "Value": (0.0, 0.0, 0.0, True),
+            },
         )
     )
     if is_pyboard:
         for flag_number, flag_net, flag_x in (
-            (2002, "3V3", 182),
-            (2003, "GND", 189),
+            (2002, "3V3", 295),
+            (2003, "GND", 315),
         ):
             b.add(
                 SymbolSpec(
@@ -886,6 +1048,10 @@ def build_control_schematic(
                     {"1": flag_net},
                     in_bom=False,
                     on_board=False,
+                    property_offsets={
+                        "Reference": (0.0, 0.0, 0.0, True),
+                        "Value": (0.0, 0.0, 0.0, True),
+                    },
                 )
             )
 
@@ -896,8 +1062,8 @@ def build_control_schematic(
             "U1",
             "ADS1115IDGST",
             "Package_SO:VSSOP-10_3x3mm_P0.5mm",
-            175,
-            105,
+            190 if is_pyboard else 175,
+            125 if is_pyboard else 105,
             {
                 "1": "GND",
                 "2": None,
@@ -911,6 +1077,16 @@ def build_control_schematic(
                 "10": "I2C_SCL",
             },
             "https://www.ti.com/lit/ds/symlink/ads1115.pdf",
+            property_offsets=(
+                {
+                    "Reference": (-15.0, -17.0, 0.0, False),
+                    "Value": (15.0, 17.0, 0.0, False),
+                }
+                if is_pyboard
+                else {}
+            ),
+            label_length=7.62 if is_pyboard else 5.08,
+            label_size=0.85 if is_pyboard else 0.9,
         )
     )
     b.add(
@@ -919,8 +1095,8 @@ def build_control_schematic(
             "J2",
             "RF BOARD",
             "Connector_Molex:Molex_Micro-Fit_3.0_43045-1200_2x06_P3.00mm_Horizontal",
-            235,
-            100,
+            310 if is_pyboard else 235,
+            105 if is_pyboard else 100,
             [
                 "VREL", "GND", "3V3", "5V", "SER", "SRCLK",
                 "RCLK", "OE_N", "FWD_V", "REV_V", "FREQ", "RF_TEMP",
@@ -933,8 +1109,8 @@ def build_control_schematic(
             "J3",
             "FRONT PANEL",
             "Connector_Molex:Molex_Micro-Fit_3.0_43045-1600_2x08_P3.00mm_Horizontal",
-            235,
-            150,
+            310 if is_pyboard else 235,
+            170 if is_pyboard else 150,
             [
                 "5V", "GND", "I2C_SDA", "I2C_SCL", "ENC_A", "ENC_B",
                 "ENC_SW", "TUNE_SW", "BYPASS_SW", "FAULT_LED", "TUNE_LED",
@@ -945,17 +1121,23 @@ def build_control_schematic(
     b.add(passive(
         "C", "C1", "100nF X7R",
         "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm",
-        165, 155, "3V3", "GND",
+        170 if is_pyboard else 165,
+        235 if is_pyboard else 155,
+        "3V3", "GND",
     ))
     b.add(passive(
         "C_Polarized", "C2", "10uF 16V",
         "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm",
-        185, 155, "5V", "GND",
+        215 if is_pyboard else 185,
+        235 if is_pyboard else 155,
+        "5V", "GND",
     ))
     b.add(passive(
         "C", "C3", "100nF X7R",
         "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm",
-        205, 155, "5V", "GND",
+        260 if is_pyboard else 205,
+        235 if is_pyboard else 155,
+        "5V", "GND",
     ))
     b.add(
         conn(
@@ -963,15 +1145,15 @@ def build_control_schematic(
             "J4",
             "STATION I/O",
             "Connector_Molex:Molex_Micro-Fit_3.0_43650-0600_1x06_P3.00mm_Horizontal",
-            235,
-            195,
+            310 if is_pyboard else 235,
+            240 if is_pyboard else 195,
             ["PTT_IN", "PTT_OUT", "INHIBIT", "GND", "3V3", None],
         )
     )
     b.note(
         "OE_N has a hardware pull-up. Loss of firmware or 3V3 releases every relay and K0 returns to NC bypass.",
         18,
-        210,
+        275 if is_pyboard else 210,
         1.3,
     )
     b.write(path)
@@ -985,32 +1167,39 @@ class BoardBuilder:
         height: float,
         title: str,
         paper: str = "A4",
+        profile: str = "standard",
+        revision: str = "REV A",
     ) -> None:
         self.width = width
         self.height = height
         self.paper = paper
+        self.profile = profile
         self.board = pcbnew.BOARD()
         self.board.SetCopperLayerCount(2)
         settings = self.board.GetDesignSettings()
-        settings.m_TrackMinWidth = pcbnew.FromMM(0.15)
-        settings.m_MinClearance = pcbnew.FromMM(0.2)
+        settings.m_TrackMinWidth = pcbnew.FromMM(
+            0.25 if profile == "pyboard" else 0.15
+        )
+        settings.m_MinClearance = pcbnew.FromMM(
+            0.19 if profile == "pyboard" else 0.2
+        )
         settings.m_CopperEdgeClearance = pcbnew.FromMM(0.5)
-        self._configure_netclasses()
+        self._configure_netclasses(profile)
         self.nets: dict[str, pcbnew.NETINFO_ITEM] = {}
         self.footprints: dict[str, pcbnew.FOOTPRINT] = {}
         self._outline()
         self.text(title, width / 2, 5, pcbnew.F_SilkS, 2.0)
-        self.text("REV A  •  PROTOTYPE  •  NO HOT SWITCHING", width / 2, height - 5,
+        self.text(f"{revision}  •  PROTOTYPE  •  NO HOT SWITCHING", width / 2, height - 5,
                   pcbnew.F_SilkS, 1.5)
 
-    def _configure_netclasses(self) -> None:
+    def _configure_netclasses(self, profile: str) -> None:
         net_settings = self.board.GetDesignSettings().m_NetSettings
 
         default = pcbnew.NETCLASS("Default")
         default.SetClearance(pcbnew.FromMM(0.2))
-        default.SetTrackWidth(pcbnew.FromMM(0.45))
-        default.SetViaDiameter(pcbnew.FromMM(1.0))
-        default.SetViaDrill(pcbnew.FromMM(0.5))
+        default.SetTrackWidth(pcbnew.FromMM(0.6 if profile == "pyboard" else 0.45))
+        default.SetViaDiameter(pcbnew.FromMM(1.2 if profile == "pyboard" else 1.0))
+        default.SetViaDrill(pcbnew.FromMM(0.6 if profile == "pyboard" else 0.5))
         net_settings.SetDefaultNetclass(default)
 
         rf_power = pcbnew.NETCLASS("RF_POWER")
@@ -1022,17 +1211,28 @@ class BoardBuilder:
 
         power = pcbnew.NETCLASS("POWER")
         power.SetClearance(pcbnew.FromMM(0.2))
-        power.SetTrackWidth(pcbnew.FromMM(1.2))
-        power.SetViaDiameter(pcbnew.FromMM(1.5))
-        power.SetViaDrill(pcbnew.FromMM(0.8))
+        power.SetTrackWidth(pcbnew.FromMM(1.5 if profile == "pyboard" else 1.2))
+        power.SetViaDiameter(pcbnew.FromMM(1.8 if profile == "pyboard" else 1.5))
+        power.SetViaDrill(pcbnew.FromMM(0.9 if profile == "pyboard" else 0.8))
         net_settings.SetNetclass("POWER", power)
 
         analog = pcbnew.NETCLASS("ANALOG")
-        analog.SetClearance(pcbnew.FromMM(0.2))
-        analog.SetTrackWidth(pcbnew.FromMM(0.5))
-        analog.SetViaDiameter(pcbnew.FromMM(1.0))
-        analog.SetViaDrill(pcbnew.FromMM(0.5))
+        # The ADS1115 VSSOP-10 has 0.50 mm pitch. The local 0.25 mm
+        # fan-out therefore needs 0.19 mm clearance; the router still uses
+        # a conservative 0.25 mm obstacle margin away from U1.
+        analog.SetClearance(pcbnew.FromMM(0.19 if profile == "pyboard" else 0.2))
+        analog.SetTrackWidth(pcbnew.FromMM(0.6 if profile == "pyboard" else 0.5))
+        analog.SetViaDiameter(pcbnew.FromMM(1.2 if profile == "pyboard" else 1.0))
+        analog.SetViaDrill(pcbnew.FromMM(0.6 if profile == "pyboard" else 0.5))
         net_settings.SetNetclass("ANALOG", analog)
+
+        if profile == "pyboard":
+            relay_power = pcbnew.NETCLASS("RELAY_POWER")
+            relay_power.SetClearance(pcbnew.FromMM(0.2))
+            relay_power.SetTrackWidth(pcbnew.FromMM(2.0))
+            relay_power.SetViaDiameter(pcbnew.FromMM(2.0))
+            relay_power.SetViaDrill(pcbnew.FromMM(1.0))
+            net_settings.SetNetclass("RELAY_POWER", relay_power)
 
     def assign_netclass(self, net_name: str) -> None:
         if (
@@ -1041,12 +1241,18 @@ class BoardBuilder:
             or re.fullmatch(r"(?:RF_L\d+_OUT|L\d+_A|C\d+_A)", net_name)
         ):
             netclass = "RF_POWER"
+        elif self.profile == "pyboard" and net_name in {
+            "VREL", "VIN_RAW", "VIN_FUSED",
+        }:
+            netclass = "RELAY_POWER"
         elif net_name in {
             "GND", "AGND", "VREL", "5V", "5V_RF", "3V3", "VIN_RAW",
             "VIN_FUSED",
         }:
             netclass = "POWER"
-        elif net_name.startswith(("FWD", "REV", "FREQ", "RF_TEMP", "VIN_ADC")):
+        elif net_name.startswith(
+            ("FWD", "REV", "FREQ", "RF_TEMP", "VIN_ADC", "I2C_")
+        ):
             netclass = "ANALOG"
         else:
             return
@@ -1150,6 +1356,9 @@ class BoardBuilder:
         reference: str,
         offset_mm: float = 3.0,
         pad_numbers: set[str] | None = None,
+        track_width_mm: float = 0.2,
+        via_diameter_mm: float = 0.6,
+        via_drill_mm: float = 0.3,
     ) -> None:
         """Escape a two-sided fine-pitch package to staggered through vias."""
         footprint = self.footprints[reference]
@@ -1181,22 +1390,31 @@ class BoardBuilder:
                     center.y + pcbnew.FromMM((index - middle) * 1.5),
                 )
                 self._add_track(
-                    start, escape, pad.GetNet(), pcbnew.F_Cu, 0.2, locked=True
+                    start,
+                    escape,
+                    pad.GetNet(),
+                    pcbnew.F_Cu,
+                    track_width_mm,
+                    locked=True,
                 )
                 self._add_track(
-                    escape, end, pad.GetNet(), pcbnew.F_Cu, 0.2, locked=True
+                    escape,
+                    end,
+                    pad.GetNet(),
+                    pcbnew.F_Cu,
+                    track_width_mm,
+                    locked=True,
                 )
                 via = pcbnew.PCB_VIA(self.board)
                 via.SetPosition(end)
                 via.SetNet(pad.GetNet())
-                via.SetWidth(pcbnew.F_Cu, pcbnew.FromMM(0.6))
-                via.SetWidth(pcbnew.B_Cu, pcbnew.FromMM(0.6))
-                via.SetDrill(pcbnew.FromMM(0.3))
+                via.SetWidth(pcbnew.F_Cu, pcbnew.FromMM(via_diameter_mm))
+                via.SetWidth(pcbnew.B_Cu, pcbnew.FromMM(via_diameter_mm))
+                via.SetDrill(pcbnew.FromMM(via_drill_mm))
                 via.SetLocked(True)
                 self.board.Add(via)
 
-    @staticmethod
-    def _route_style(name: str) -> tuple[int, float]:
+    def _route_style(self, name: str) -> tuple[int, float]:
         rf_prefixes = (
             "RADIO", "ANTENNA", "DIRECT", "ANT_NODE", "RF_L", "L1_A", "L2_A",
             "L3_A", "L4_A", "L5_A", "L6_A", "L7_A", "CAP_BUS", "C1_A", "C2_A",
@@ -1204,13 +1422,17 @@ class BoardBuilder:
         )
         if name.startswith(rf_prefixes):
             return pcbnew.F_Cu, 5.0
+        if self.profile == "pyboard" and name in {
+            "VREL", "VIN_RAW", "VIN_FUSED",
+        }:
+            return pcbnew.B_Cu, 2.0
         if name in {"GND", "VREL", "5V", "5V_RF", "3V3", "VIN_RAW", "VIN_FUSED"}:
-            return pcbnew.B_Cu, 1.2
+            return pcbnew.B_Cu, 1.5 if self.profile == "pyboard" else 1.2
         if name.startswith(("FWD", "REV", "FREQ")):
-            return pcbnew.F_Cu, 0.5
+            return pcbnew.F_Cu, 0.6 if self.profile == "pyboard" else 0.5
         # Distribute static control traces between layers to reduce crossings.
         layer = pcbnew.B_Cu if sum(name.encode("utf-8")) % 2 else pcbnew.F_Cu
-        return layer, 0.45
+        return layer, 0.6 if self.profile == "pyboard" else 0.45
 
     def route_all(self, skip: Iterable[str] = ("GND",)) -> None:
         skip_set = set(skip)
@@ -1365,7 +1587,13 @@ def build_control_board(
         if controller == "pyboard"
         else "AC-CTRL-100  •  RP2040 CONTROLLER"
     )
-    board = BoardBuilder(160, 100, title)
+    board = BoardBuilder(
+        160,
+        100,
+        title,
+        profile="pyboard" if controller == "pyboard" else "standard",
+        revision="REV B" if controller == "pyboard" else "REV A",
+    )
     fixed: dict[str, tuple[float, float, float]] = {
         "J1": (12, 18, 90), "F1": (34, 18, 0), "Q1": (58, 18, 0),
         "D1": (78, 18, 0), "U6": (98, 18, 0), "A1": (60, 58, 90),
@@ -1395,13 +1623,24 @@ def build_control_board(
             pcbnew.F_SilkS,
             0.9,
         )
-    board.fanout_smd("U1")
-    board.ground_zone([(2, 2), (158, 2), (158, 98), (2, 98)])
+    if controller == "pyboard":
+        board.fanout_smd(
+            "U1",
+            track_width_mm=0.25,
+            via_diameter_mm=0.8,
+            via_drill_mm=0.4,
+        )
+    else:
+        board.fanout_smd("U1")
+    board.ground_zone(
+        [(2, 2), (158, 2), (158, 98), (2, 98)],
+        clearance_mm=0.2 if controller == "pyboard" else 0.5,
+    )
     board.write(path)
 
 
-def project_json(filename: str) -> dict:
-    return {
+def project_json(filename: str, profile: str = "standard") -> dict:
+    project = {
         "board": {},
         "boards": [],
         "cvpcb": {},
@@ -1455,12 +1694,74 @@ def project_json(filename: str) -> dict:
         "sheets": [],
         "text_variables": {},
     }
+    if profile == "pyboard":
+        default = project["net_settings"]["classes"][0]
+        default.update(
+            clearance=0.2,
+            track_width=0.6,
+            via_diameter=1.2,
+            via_drill=0.6,
+        )
+        project["net_settings"]["classes"].extend(
+            [
+                {
+                    **default,
+                    "name": "ANALOG",
+                    "clearance": 0.19,
+                    "pcb_color": "rgba(0, 120, 255, 1.000)",
+                    "track_width": 0.6,
+                },
+                {
+                    **default,
+                    "name": "POWER",
+                    "clearance": 0.2,
+                    "pcb_color": "rgba(255, 140, 0, 1.000)",
+                    "track_width": 1.5,
+                    "via_diameter": 1.8,
+                    "via_drill": 0.9,
+                },
+                {
+                    **default,
+                    "name": "RELAY_POWER",
+                    "clearance": 0.2,
+                    "pcb_color": "rgba(255, 0, 0, 1.000)",
+                    "track_width": 2.0,
+                    "via_diameter": 2.0,
+                    "via_drill": 1.0,
+                },
+            ]
+        )
+        project["net_settings"]["netclass_assignments"] = {
+            "3V3": ["POWER"],
+            "5V": ["POWER"],
+            "FREQ": ["ANALOG"],
+            "FWD_V": ["ANALOG"],
+            "GND": ["POWER"],
+            "I2C_SCL": ["ANALOG"],
+            "I2C_SDA": ["ANALOG"],
+            "REV_V": ["ANALOG"],
+            "RF_TEMP": ["ANALOG"],
+            "VIN_ADC": ["ANALOG"],
+            "VIN_FUSED": ["RELAY_POWER"],
+            "VIN_RAW": ["RELAY_POWER"],
+            "VREL": ["RELAY_POWER"],
+        }
+    return project
 
 
-def write_project(directory: Path, stem: str) -> None:
+def write_project(
+    directory: Path,
+    stem: str,
+    profile: str = "standard",
+) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / f"{stem}.kicad_pro").open("w", encoding="utf-8") as output:
-        json.dump(project_json(f"{stem}.kicad_pro"), output, indent=2, sort_keys=True)
+        json.dump(
+            project_json(f"{stem}.kicad_pro", profile),
+            output,
+            indent=2,
+            sort_keys=True,
+        )
         output.write("\n")
 
 
@@ -1508,7 +1809,12 @@ def main() -> int:
     write_custom_symbols()
     if args.pyboard_only:
         pyboard_dir = ROOT / "hardware/control-board-pyboard"
-        write_project(pyboard_dir, "antenna-coupler-control-pyboard")
+        if not args.schematics_only:
+            write_project(
+                pyboard_dir,
+                "antenna-coupler-control-pyboard",
+                profile="pyboard",
+            )
         print("generating Pyboard control schematic", flush=True)
         pyboard_control = build_control_schematic(
             pyboard_dir / "antenna-coupler-control-pyboard.kicad_sch",
@@ -1528,9 +1834,14 @@ def main() -> int:
     rf_dir = ROOT / "hardware/rf-board"
     control_dir = ROOT / "hardware/control-board"
     pyboard_dir = ROOT / "hardware/control-board-pyboard"
-    write_project(rf_dir, "antenna-coupler-rf")
-    write_project(control_dir, "antenna-coupler-control")
-    write_project(pyboard_dir, "antenna-coupler-control-pyboard")
+    if not args.schematics_only:
+        write_project(rf_dir, "antenna-coupler-rf")
+        write_project(control_dir, "antenna-coupler-control")
+        write_project(
+            pyboard_dir,
+            "antenna-coupler-control-pyboard",
+            profile="pyboard",
+        )
     print("generating RF schematic", flush=True)
     rf = build_rf_schematic(rf_dir / "antenna-coupler-rf.kicad_sch")
     print("generating control schematic", flush=True)

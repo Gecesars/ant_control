@@ -20,9 +20,9 @@ route_board() {
     local ses="$route_dir/$stem.ses"
     local passes=8
     if [[ "$kind" == control_pyboard ]]; then
-        # Two bounded passes plus complete_routes.py avoid Freerouting spending
-        # minutes on a third search for the final carrier escapes.
-        passes=2
+        # Thick Rev-B control routing benefits from two additional bounded
+        # search passes before the deterministic residual-connection pass.
+        passes=4
     fi
 
     python3 "$project_root/hardware/scripts/specctra_io.py" export "$board_path" "$dsn"

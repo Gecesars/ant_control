@@ -155,6 +155,99 @@ def physical_checks(path: Path) -> list[str]:
                         f"A1.{pad}: net {actual_net or '<none>'}; "
                         f"expected {expected_net or '<none>'}"
                     )
+        adc = board.FindFootprintByReference("U1")
+        if adc is None:
+            errors.append("U1 ADS1115 footprint is missing")
+        else:
+            adc_bounds = adc.GetBoundingBox()
+            margin = pcbnew.FromMM(4.0)
+            left = adc_bounds.GetX() - margin
+            right = adc_bounds.GetRight() + margin
+            top = adc_bounds.GetY() - margin
+            bottom = adc_bounds.GetBottom() + margin
+
+            def in_adc_escape(position: pcbnew.VECTOR2I) -> bool:
+                return (
+                    left <= position.x <= right
+                    and top <= position.y <= bottom
+                )
+
+            relay_power = {"VREL", "VIN_RAW", "VIN_FUSED"}
+            logic_power = {"GND", "3V3", "5V"}
+            for item in board.GetTracks():
+                net_name = item.GetNetname()
+                if isinstance(item, pcbnew.PCB_VIA):
+                    diameter = pcbnew.ToMM(item.GetWidth(pcbnew.F_Cu))
+                    drill = pcbnew.ToMM(item.GetDrillValue())
+                    local_escape = (
+                        diameter < 1.19
+                        and item.IsLocked()
+                        and in_adc_escape(item.GetPosition())
+                    )
+                    required_diameter = (
+                        2.0
+                        if net_name in relay_power
+                        else 1.8
+                        if net_name in logic_power
+                        else 1.2
+                    )
+                    required_drill = (
+                        1.0
+                        if net_name in relay_power
+                        else 0.9
+                        if net_name in logic_power
+                        else 0.6
+                    )
+                    if local_escape:
+                        if diameter < 0.79 or drill < 0.39:
+                            errors.append(
+                                f"{net_name}: local U1 via is "
+                                f"{diameter:.3f}/{drill:.3f} mm; "
+                                "minimum is 0.80/0.40 mm"
+                            )
+                    elif (
+                        diameter < required_diameter - 0.01
+                        or drill < required_drill - 0.01
+                    ):
+                        errors.append(
+                            f"{net_name}: via is {diameter:.3f}/{drill:.3f} mm; "
+                            f"minimum is {required_diameter:.2f}/"
+                            f"{required_drill:.2f} mm"
+                        )
+                    continue
+
+                width = pcbnew.ToMM(item.GetWidth())
+                start = item.GetStart()
+                end = item.GetEnd()
+                length = (
+                    (pcbnew.ToMM(start.x - end.x) ** 2)
+                    + (pcbnew.ToMM(start.y - end.y) ** 2)
+                ) ** 0.5
+                local_escape = (
+                    width < 0.59
+                    and item.IsLocked()
+                    and in_adc_escape(start)
+                    and in_adc_escape(end)
+                    and length <= 4.01
+                )
+                required_width = (
+                    2.0
+                    if net_name in relay_power
+                    else 1.5
+                    if net_name in logic_power
+                    else 0.6
+                )
+                if local_escape:
+                    if width < 0.249:
+                        errors.append(
+                            f"{net_name}: local U1 escape is {width:.3f} mm; "
+                            "minimum is 0.25 mm"
+                        )
+                elif width < required_width - 0.001:
+                    errors.append(
+                        f"{net_name}: track is {width:.3f} mm; "
+                        f"minimum is {required_width:.2f} mm"
+                    )
 
     if not is_rf:
         return errors

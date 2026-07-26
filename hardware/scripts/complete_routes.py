@@ -218,6 +218,8 @@ def autoroute_connection(
     start_layers: tuple[int, ...] = (0, 1),
     step_mm: float = 0.5,
     clearance_mm: float = 0.3,
+    via_diameter_mm: float = 0.8,
+    via_drill_mm: float = 0.4,
 ) -> None:
     """Route one residual connection on a conservative two-layer grid."""
     bounds = board.GetBoardEdgesBoundingBox()
@@ -230,7 +232,12 @@ def autoroute_connection(
     ys = np.arange(ny, dtype=float) * step_mm
     xx, yy = np.meshgrid(xs, ys)
     shapes = obstacle_shapes(board, net_name, width_mm, clearance_mm)
-    via_shapes = obstacle_shapes(board, net_name, 0.8, clearance_mm)
+    via_shapes = obstacle_shapes(
+        board,
+        net_name,
+        via_diameter_mm,
+        clearance_mm,
+    )
     blocked = np.stack(
         [
             intersects_xy(shape, xx, yy)
@@ -353,7 +360,13 @@ def autoroute_connection(
                     layer_ids[run_layer],
                     width_mm,
                 )
-            add_via(board, net_name, point(*coordinate))
+            add_via(
+                board,
+                net_name,
+                point(*coordinate),
+                diameter_mm=via_diameter_mm,
+                drill_mm=via_drill_mm,
+            )
             run_layer = layer
             run_points = [coordinate]
         else:
@@ -383,6 +396,136 @@ def ensure_connection(
         autoroute_connection(
             board, net_name, start, goal, width_mm, **kwargs
         )
+
+
+def escape_via_position(
+    board: pcbnew.BOARD,
+    net_name: str,
+    source_pad: pcbnew.PAD,
+) -> pcbnew.VECTOR2I:
+    """Return the local 0.8 mm VSSOP fan-out via nearest to one source pad."""
+    candidates = [
+        item
+        for item in board.GetTracks()
+        if isinstance(item, pcbnew.PCB_VIA)
+        and item.GetNetname() == net_name
+        and item.IsLocked()
+        and pcbnew.ToMM(item.GetWidth(pcbnew.F_Cu)) <= 0.81
+    ]
+    if not candidates:
+        source = source_pad.GetPosition()
+        narrow_tracks = [
+            item
+            for item in board.GetTracks()
+            if not isinstance(item, pcbnew.PCB_VIA)
+            and item.GetNetname() == net_name
+            and item.IsLocked()
+            and pcbnew.ToMM(item.GetWidth()) <= 0.26
+            and (
+                item.GetStart() == source
+                or item.GetEnd() == source
+                or abs(item.GetStart().x - source.x) <= pcbnew.FromMM(4.0)
+                and abs(item.GetStart().y - source.y) <= pcbnew.FromMM(4.0)
+                or abs(item.GetEnd().x - source.x) <= pcbnew.FromMM(4.0)
+                and abs(item.GetEnd().y - source.y) <= pcbnew.FromMM(4.0)
+            )
+        ]
+        if not narrow_tracks:
+            if any(
+                not isinstance(item, pcbnew.PCB_VIA)
+                and item.GetNetname() == net_name
+                and (
+                    source == item.GetStart()
+                    or source == item.GetEnd()
+                )
+                for item in board.GetTracks()
+            ):
+                # Freerouting may replace the generated fan-out with a valid
+                # direct connection from the SMD pad. In that case the source
+                # pad itself is the correct connectivity anchor.
+                return source
+            footprint = source_pad.GetParentFootprint()
+            center = footprint.GetPosition()
+            side = -1 if source.x < center.x else 1
+            side_pads = sorted(
+                (
+                    item
+                    for item in footprint.Pads()
+                    if item.GetNetname()
+                    and (
+                        -1 if item.GetPosition().x < center.x else 1
+                    )
+                    == side
+                ),
+                key=lambda item: item.GetPosition().y,
+            )
+            index = side_pads.index(source_pad)
+            middle = (len(side_pads) - 1) / 2
+            first = pcbnew.VECTOR2I(
+                source.x + pcbnew.FromMM(side * 1.0),
+                source.y,
+            )
+            escape = pcbnew.VECTOR2I(
+                source.x + pcbnew.FromMM(side * 3.0),
+                center.y + pcbnew.FromMM((index - middle) * 1.5),
+            )
+            net = board.FindNet(net_name)
+            if net is None:
+                raise KeyError(net_name)
+            add_track(
+                board,
+                net,
+                source,
+                first,
+                pcbnew.F_Cu,
+                0.25,
+            )
+            add_track(
+                board,
+                net,
+                first,
+                escape,
+                pcbnew.F_Cu,
+                0.25,
+            )
+            add_via(
+                board,
+                net_name,
+                escape,
+                diameter_mm=0.8,
+                drill_mm=0.4,
+            )
+            return escape
+        endpoints = [
+            position
+            for track in narrow_tracks
+            for position in (track.GetStart(), track.GetEnd())
+        ]
+        escape = max(
+            endpoints,
+            key=lambda position: (
+                position.x - source.x
+            ) ** 2 + (
+                position.y - source.y
+            ) ** 2,
+        )
+        add_via(
+            board,
+            net_name,
+            escape,
+            diameter_mm=0.8,
+            drill_mm=0.4,
+        )
+        return escape
+    source = source_pad.GetPosition()
+    return min(
+        candidates,
+        key=lambda item: (
+            item.GetPosition().x - source.x
+        ) ** 2 + (
+            item.GetPosition().y - source.y
+        ) ** 2,
+    ).GetPosition()
 
 
 def complete_rf(board: pcbnew.BOARD) -> None:
@@ -423,7 +566,7 @@ def complete_rf(board: pcbnew.BOARD) -> None:
             pad(board, "J3", connector_pin).GetPosition(),
             0.5,
             clearance_mm=1.6,
-            start_layers=(0, 1) if escape_vias else (0,),
+            start_layers=(0, 1) if is_pyboard or escape_vias else (0,),
         )
 
     for net_name, first, second, width in (
@@ -471,72 +614,133 @@ def complete_control(
         ("I2C_SDA", "9", "3"),
         ("I2C_SCL", "10", "4"),
     ):
+        routing = (
+            {
+                "width_mm": 0.6,
+                "clearance_mm": 0.21,
+                "via_diameter_mm": 1.2,
+                "via_drill_mm": 0.6,
+            }
+            if is_pyboard
+            else {"width_mm": 0.2}
+        )
         ensure_connection(
             board,
             net_name,
             pad(board, "A1", controller_pins[net_name]).GetPosition(),
             pad(board, "J3", panel_pin).GetPosition(),
-            0.2,
+            **routing,
         )
+        adc_source = pad(board, "U1", adc_pin)
         ensure_connection(
             board,
             net_name,
-            pad(board, "U1", adc_pin).GetPosition(),
+            (
+                escape_via_position(board, net_name, adc_source)
+                if is_pyboard
+                else adc_source.GetPosition()
+            ),
             pad(board, "J3", panel_pin).GetPosition(),
-            0.2,
-            start_layers=(0,),
-            step_mm=0.25,
-            clearance_mm=0.2,
+            **routing,
+            start_layers=(0, 1) if is_pyboard else (0,),
+            step_mm=0.5 if is_pyboard else 0.25,
         )
+    ground_source = pad(board, "U1", "3")
     ensure_connection(
         board,
         "GND",
-        pad(board, "U1", "3").GetPosition(),
+        (
+            escape_via_position(board, "GND", ground_source)
+            if is_pyboard
+            else ground_source.GetPosition()
+        ),
         pad(board, "A1", controller_pins["GND"]).GetPosition(),
-        0.2,
-        start_layers=(0,),
-        step_mm=0.25,
-        clearance_mm=0.2,
+        1.5 if is_pyboard else 0.2,
+        start_layers=(0, 1) if is_pyboard else (0,),
+        step_mm=0.5 if is_pyboard else 0.25,
+        clearance_mm=0.3 if is_pyboard else 0.2,
+        via_diameter_mm=1.8 if is_pyboard else 0.8,
+        via_drill_mm=0.9 if is_pyboard else 0.4,
     )
     ensure_connection(
         board,
         "FREQ",
         pad(board, "A1", controller_pins["FREQ"]).GetPosition(),
         pad(board, "J2", "11").GetPosition(),
-        0.5,
+        0.6 if is_pyboard else 0.5,
+        via_diameter_mm=1.2 if is_pyboard else 0.8,
+        via_drill_mm=0.6 if is_pyboard else 0.4,
     )
+    if is_pyboard:
+        for net_name, controller_pin, connector_ref, connector_pin in (
+            ("SER", "25", "J2", "5"),
+            ("SRCLK", "27", "J2", "6"),
+            ("RCLK", "28", "J2", "7"),
+            ("OE_N", "26", "J2", "8"),
+            ("ENC_A", "1", "J3", "5"),
+            ("ENC_B", "2", "J3", "6"),
+            ("ENC_SW", "3", "J3", "7"),
+            ("TUNE_SW", "4", "J3", "8"),
+            ("BYPASS_SW", "5", "J3", "9"),
+            ("FAULT_LED", "22", "J3", "10"),
+            ("TUNE_LED", "21", "J3", "11"),
+            ("RF_LED", "12", "J3", "12"),
+            ("POWER_LED", "11", "J3", "13"),
+            ("PTT_IN", "6", "J4", "1"),
+            ("PTT_OUT", "7", "J4", "2"),
+            ("INHIBIT", "8", "J4", "3"),
+        ):
+            ensure_connection(
+                board,
+                net_name,
+                pad(board, "A1", controller_pin).GetPosition(),
+                pad(board, connector_ref, connector_pin).GetPosition(),
+                0.6,
+                clearance_mm=0.21,
+                via_diameter_mm=1.2,
+                via_drill_mm=0.6,
+            )
     for net_name, adc_pin, connector_pin in (
         ("FWD_V", "4", "9"),
         ("REV_V", "5", "10"),
         ("RF_TEMP", "7", "12"),
     ):
+        adc_source = pad(board, "U1", adc_pin)
         escape_vias = [
             item
             for item in board.GetTracks()
             if isinstance(item, pcbnew.PCB_VIA)
             and item.GetNetname() == net_name
             and item.IsLocked()
-            and pcbnew.ToMM(item.GetWidth(pcbnew.F_Cu)) <= 0.61
+            and pcbnew.ToMM(item.GetWidth(pcbnew.F_Cu)) <= (
+                0.81 if is_pyboard else 0.61
+            )
         ]
-        if len(escape_vias) > 1:
+        if not is_pyboard and len(escape_vias) > 1:
             raise RuntimeError(
                 f"expected at most one locked {net_name} escape via, got "
                 f"{len(escape_vias)}"
             )
         start = (
-            escape_vias[0].GetPosition()
-            if escape_vias
-            else pad(board, "U1", adc_pin).GetPosition()
+            escape_via_position(board, net_name, adc_source)
+            if is_pyboard
+            else (
+                escape_vias[0].GetPosition()
+                if escape_vias
+                else adc_source.GetPosition()
+            )
         )
         ensure_connection(
             board,
             net_name,
             start,
             pad(board, "J2", connector_pin).GetPosition(),
-            0.2,
+            0.6 if is_pyboard else 0.2,
             start_layers=(0, 1) if escape_vias else (0,),
-            step_mm=0.25,
-            clearance_mm=0.2,
+            step_mm=0.5 if is_pyboard else 0.25,
+            clearance_mm=0.21 if is_pyboard else 0.2,
+            via_diameter_mm=1.2 if is_pyboard else 0.8,
+            via_drill_mm=0.6 if is_pyboard else 0.4,
         )
 
 

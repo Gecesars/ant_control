@@ -22,4 +22,6 @@ python3 tools/validate_bom.py \
     --control-netlist build/kicad/pyboard.xml
 python3 -m compileall -q firmware/pyboard
 python3 tools/check_doc_links.py
+./tools/freecadcmd.sh \
+    -c "import runpy; runpy.run_path(r'$PWD/mechanical/source/validate_pyboard_carrier.py', run_name='__main__')"
 ./tools/build-firmware.sh

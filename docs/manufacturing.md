@@ -2,7 +2,7 @@
 
 ## Especificação de pedido
 
-| Parâmetro | AC-RF-100 | AC-CTRL-100 | AC-CTRL-F405 |
+| Parâmetro | AC-RF-100 Rev A | AC-CTRL-100 Rev A | AC-CTRL-F405 Rev B |
 |---|---:|---:|---:|
 | Dimensão | 340 × 220 mm | 160 × 100 mm | 160 × 100 mm |
 | Camadas | 2 | 2 | 2 |
@@ -17,6 +17,9 @@
 
 Não permita redução automática da largura das trilhas RF nem preenchimento de
 cobre sob o banco de indutores. O fabricante deve manter a geometria do Gerber.
+Na AC-CTRL-F405, preserve também 0,60 mm nos sinais, 1,50 mm em 3V3/5V/GND e
+2,00 mm em VIN/VREL. A fuga de 0,25 mm está restrita ao ADS1115 U1 conforme
+`docs/STM32F405RG/pcb-routing-rules.md`.
 
 ## Pacote de fabricação
 
@@ -49,7 +52,8 @@ mecânica, painel, núcleos nem materiais de bobinagem.
 3. Confira furos M3, conectores, relés, passo real dos capacitores e o encaixe
    físico do módulo controlador escolhido.
 4. Compare o IPC-D-356 com o netlist do esquema.
-5. Marque claramente `REV A — PROTOTYPE`.
+5. Confirme `REV A — PROTOTYPE` nas placas originais e
+   `REV B — PROTOTYPE` na AC-CTRL-F405.
 6. Peça inicialmente uma unidade de cada placa.
 
 ## Critérios de recebimento
