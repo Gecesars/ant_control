@@ -1,0 +1,26 @@
+* text=auto eol=lf
+
+*.FCStd binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.zip binary
+*.uf2 binary
+
+*.kicad_pcb text eol=lf
+*.kicad_sch text eol=lf
+*.kicad_pro text eol=lf
+*.kicad_sym text eol=lf
+*.kicad_mod text eol=lf
+*.step text eol=lf whitespace=-trailing-space,-blank-at-eof
+*.stl text eol=lf
+*.gbrjob text eol=lf
+*.gtl text eol=lf
+*.gbl text eol=lf
+*.gto text eol=lf
+*.gbo text eol=lf
+*.gts text eol=lf
+*.gbs text eol=lf
+*.gm1 text eol=lf
+*.drl text eol=lf
+*.ipc text eol=lf

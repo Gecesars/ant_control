@@ -1,0 +1,548 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Complete the few connections intentionally left to deterministic routing."""
+
+from __future__ import annotations
+
+import argparse
+import heapq
+import math
+from pathlib import Path
+
+import numpy as np
+import pcbnew
+from shapely import intersects_xy
+from shapely.geometry import LineString, Point, box
+from shapely.ops import unary_union
+
+
+def point(x: float, y: float) -> pcbnew.VECTOR2I:
+    return pcbnew.VECTOR2I_MM(x, y)
+
+
+def coordinates(vector: pcbnew.VECTOR2I) -> tuple[float, float]:
+    return pcbnew.ToMM(vector.x), pcbnew.ToMM(vector.y)
+
+
+def pad(board: pcbnew.BOARD, reference: str, number: str) -> pcbnew.PAD:
+    footprint = board.FindFootprintByReference(reference)
+    if footprint is None:
+        raise KeyError(reference)
+    result = footprint.FindPadByNumber(number)
+    if result is None:
+        raise KeyError(f"{reference}-{number}")
+    return result
+
+
+def add_track(
+    board: pcbnew.BOARD,
+    net: pcbnew.NETINFO_ITEM,
+    start: pcbnew.VECTOR2I,
+    end: pcbnew.VECTOR2I,
+    layer: int,
+    width_mm: float,
+) -> None:
+    if start == end:
+        return
+    track = pcbnew.PCB_TRACK(board)
+    track.SetStart(start)
+    track.SetEnd(end)
+    track.SetNet(net)
+    track.SetLayer(layer)
+    track.SetWidth(pcbnew.FromMM(width_mm))
+    track.SetLocked(True)
+    board.Add(track)
+
+
+def add_via(
+    board: pcbnew.BOARD,
+    net_name: str,
+    position: pcbnew.VECTOR2I,
+    diameter_mm: float = 0.8,
+    drill_mm: float = 0.4,
+) -> None:
+    net = board.FindNet(net_name)
+    if net is None:
+        raise KeyError(net_name)
+    via = pcbnew.PCB_VIA(board)
+    via.SetPosition(position)
+    via.SetNet(net)
+    via.SetWidth(pcbnew.F_Cu, pcbnew.FromMM(diameter_mm))
+    via.SetWidth(pcbnew.B_Cu, pcbnew.FromMM(diameter_mm))
+    via.SetDrill(pcbnew.FromMM(drill_mm))
+    via.SetLocked(True)
+    board.Add(via)
+
+
+def obstacle_shapes(
+    board: pcbnew.BOARD,
+    net_name: str,
+    width_mm: float,
+    clearance_mm: float,
+) -> list:
+    result: list[list] = [[], []]
+    layers = (pcbnew.F_Cu, pcbnew.B_Cu)
+    trace_radius = width_mm / 2
+
+    def item_clearance(item_net: str) -> float:
+        if clearance_mm <= 1.0:
+            return clearance_mm
+        if (
+            item_net.startswith(("RADIO", "ANTENNA"))
+            or item_net in {"DIRECT", "ANT_NODE", "CAP_BUS"}
+            or (
+                item_net.startswith(("RF_L", "L", "C"))
+                and item_net.endswith(("_OUT", "_A"))
+            )
+        ):
+            return clearance_mm
+        return 0.3
+
+    for footprint in board.GetFootprints():
+        for item in footprint.Pads():
+            if item.GetNetname() == net_name:
+                continue
+            bounds = item.GetBoundingBox()
+            margin = trace_radius + item_clearance(item.GetNetname())
+            geometry = box(
+                pcbnew.ToMM(bounds.GetX()) - margin,
+                pcbnew.ToMM(bounds.GetY()) - margin,
+                pcbnew.ToMM(bounds.GetRight()) + margin,
+                pcbnew.ToMM(bounds.GetBottom()) + margin,
+            )
+            for index, layer in enumerate(layers):
+                if item.IsOnLayer(layer):
+                    result[index].append(geometry)
+
+    for item in board.GetTracks():
+        if item.GetNetname() == net_name:
+            continue
+        if isinstance(item, pcbnew.PCB_VIA):
+            x, y = coordinates(item.GetPosition())
+            radius = pcbnew.ToMM(item.GetWidth(pcbnew.F_Cu)) / 2
+            geometry = Point(x, y).buffer(
+                radius + trace_radius + item_clearance(item.GetNetname())
+            )
+            result[0].append(geometry)
+            result[1].append(geometry)
+        else:
+            radius = pcbnew.ToMM(item.GetWidth()) / 2
+            geometry = LineString(
+                (coordinates(item.GetStart()), coordinates(item.GetEnd()))
+            ).buffer(
+                radius + trace_radius + item_clearance(item.GetNetname()),
+                cap_style="round",
+            )
+            index = 0 if item.GetLayer() == pcbnew.F_Cu else 1
+            result[index].append(geometry)
+
+    # Honor footprint track keepouts, notably the Pico antenna area.
+    for footprint in board.GetFootprints():
+        for zone in footprint.Zones():
+            if not zone.GetIsRuleArea() or not zone.GetDoNotAllowTracks():
+                continue
+            bounds = zone.GetBoundingBox()
+            geometry = box(
+                pcbnew.ToMM(bounds.GetX()) - trace_radius,
+                pcbnew.ToMM(bounds.GetY()) - trace_radius,
+                pcbnew.ToMM(bounds.GetRight()) + trace_radius,
+                pcbnew.ToMM(bounds.GetBottom()) + trace_radius,
+            )
+            for index, layer in enumerate(layers):
+                if zone.IsOnLayer(layer):
+                    result[index].append(geometry)
+
+    return [unary_union(items) for items in result]
+
+
+def simplify(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    if len(points) < 3:
+        return points
+    result = [points[0]]
+    for current, following in zip(points[1:-1], points[2:]):
+        previous = result[-1]
+        cross = (
+            (current[0] - previous[0]) * (following[1] - current[1])
+            - (current[1] - previous[1]) * (following[0] - current[0])
+        )
+        if abs(cross) > 1e-9:
+            result.append(current)
+    result.append(points[-1])
+    return result
+
+
+def are_connected(
+    board: pcbnew.BOARD,
+    net_name: str,
+    start: pcbnew.VECTOR2I,
+    goal: pcbnew.VECTOR2I,
+) -> bool:
+    """Check trace/via/pad connectivity using exact KiCad anchor coordinates."""
+    parent: dict[tuple[int, int], tuple[int, int]] = {}
+
+    def key(position: pcbnew.VECTOR2I) -> tuple[int, int]:
+        return position.x, position.y
+
+    def find(item: tuple[int, int]) -> tuple[int, int]:
+        parent.setdefault(item, item)
+        while parent[item] != item:
+            parent[item] = parent[parent[item]]
+            item = parent[item]
+        return item
+
+    def union(first: tuple[int, int], second: tuple[int, int]) -> None:
+        first_root, second_root = find(first), find(second)
+        if first_root != second_root:
+            parent[second_root] = first_root
+
+    for item in board.GetTracks():
+        if item.GetNetname() != net_name:
+            continue
+        if isinstance(item, pcbnew.PCB_VIA):
+            find(key(item.GetPosition()))
+        else:
+            union(key(item.GetStart()), key(item.GetEnd()))
+    for footprint in board.GetFootprints():
+        for item in footprint.Pads():
+            if item.GetNetname() == net_name:
+                find(key(item.GetPosition()))
+    return find(key(start)) == find(key(goal))
+
+
+def autoroute_connection(
+    board: pcbnew.BOARD,
+    net_name: str,
+    start: pcbnew.VECTOR2I,
+    goal: pcbnew.VECTOR2I,
+    width_mm: float,
+    start_layers: tuple[int, ...] = (0, 1),
+    step_mm: float = 0.5,
+    clearance_mm: float = 0.3,
+) -> None:
+    """Route one residual connection on a conservative two-layer grid."""
+    bounds = board.GetBoardEdgesBoundingBox()
+    width = pcbnew.ToMM(bounds.GetWidth())
+    height = pcbnew.ToMM(bounds.GetHeight())
+    nx = round(width / step_mm) + 1
+    ny = round(height / step_mm) + 1
+
+    xs = np.arange(nx, dtype=float) * step_mm
+    ys = np.arange(ny, dtype=float) * step_mm
+    xx, yy = np.meshgrid(xs, ys)
+    shapes = obstacle_shapes(board, net_name, width_mm, clearance_mm)
+    via_shapes = obstacle_shapes(board, net_name, 0.8, clearance_mm)
+    blocked = np.stack(
+        [
+            intersects_xy(shape, xx, yy)
+            if not shape.is_empty
+            else np.zeros((ny, nx), dtype=bool)
+            for shape in shapes
+        ]
+    )
+    via_blocked = np.stack(
+        [
+            intersects_xy(shape, xx, yy)
+            if not shape.is_empty
+            else np.zeros((ny, nx), dtype=bool)
+            for shape in via_shapes
+        ]
+    )
+    edge = max(1, math.ceil((width_mm / 2 + 0.5) / step_mm))
+    blocked[:, :edge, :] = True
+    blocked[:, -edge:, :] = True
+    blocked[:, :, :edge] = True
+    blocked[:, :, -edge:] = True
+
+    sx, sy = coordinates(start)
+    gx, gy = coordinates(goal)
+    start_cell = (round(sy / step_mm), round(sx / step_mm))
+    goal_cell = (round(gy / step_mm), round(gx / step_mm))
+    for layer in range(2):
+        blocked[layer, start_cell[0], start_cell[1]] = False
+        blocked[layer, goal_cell[0], goal_cell[1]] = False
+
+    frontier: list[tuple[float, float, tuple[int, int, int]]] = []
+    costs: dict[tuple[int, int, int], float] = {}
+    parents: dict[
+        tuple[int, int, int], tuple[int, int, int] | None
+    ] = {}
+    for layer in start_layers:
+        state = (layer, start_cell[0], start_cell[1])
+        costs[state] = 0.0
+        parents[state] = None
+        heapq.heappush(frontier, (0.0, 0.0, state))
+
+    moves = (
+        (-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
+        (-1, -1, math.sqrt(2)), (-1, 1, math.sqrt(2)),
+        (1, -1, math.sqrt(2)), (1, 1, math.sqrt(2)),
+    )
+    final: tuple[int, int, int] | None = None
+    while frontier:
+        _, cost, state = heapq.heappop(frontier)
+        if cost != costs.get(state):
+            continue
+        layer, row, column = state
+        if (row, column) == goal_cell:
+            final = state
+            break
+
+        candidates: list[tuple[tuple[int, int, int], float]] = []
+        for dr, dc, move_cost in moves:
+            nr, nc = row + dr, column + dc
+            if not (0 <= nr < ny and 0 <= nc < nx):
+                continue
+            if blocked[layer, nr, nc]:
+                continue
+            if dr and dc and (
+                blocked[layer, row + dr, column]
+                or blocked[layer, row, column + dc]
+            ):
+                continue
+            candidates.append(((layer, nr, nc), move_cost))
+        other = 1 - layer
+        if (
+            not via_blocked[layer, row, column]
+            and not via_blocked[other, row, column]
+        ):
+            candidates.append(((other, row, column), 8.0))
+
+        for next_state, move_cost in candidates:
+            next_cost = cost + move_cost
+            if next_cost >= costs.get(next_state, math.inf):
+                continue
+            costs[next_state] = next_cost
+            parents[next_state] = state
+            _, nr, nc = next_state
+            heuristic = math.hypot(
+                nr - goal_cell[0], nc - goal_cell[1]
+            )
+            heapq.heappush(
+                frontier, (next_cost + heuristic, next_cost, next_state)
+            )
+
+    if final is None:
+        raise RuntimeError(f"A* could not route {net_name}")
+
+    states = []
+    cursor: tuple[int, int, int] | None = final
+    while cursor is not None:
+        states.append(cursor)
+        cursor = parents[cursor]
+    states.reverse()
+
+    net = board.FindNet(net_name)
+    if net is None:
+        raise KeyError(net_name)
+    layer_ids = (pcbnew.F_Cu, pcbnew.B_Cu)
+    run_layer = states[0][0]
+    run_points: list[tuple[float, float]] = [(sx, sy)]
+    for prior, current in zip(states, states[1:]):
+        prior_layer, _, _ = prior
+        layer, row, column = current
+        coordinate = (column * step_mm, row * step_mm)
+        if layer != prior_layer:
+            run_points.append(coordinate)
+            reduced = simplify(run_points)
+            for first, second in zip(reduced, reduced[1:]):
+                add_track(
+                    board,
+                    net,
+                    point(*first),
+                    point(*second),
+                    layer_ids[run_layer],
+                    width_mm,
+                )
+            add_via(board, net_name, point(*coordinate))
+            run_layer = layer
+            run_points = [coordinate]
+        else:
+            run_points.append(coordinate)
+    run_points.append((gx, gy))
+    reduced = simplify(run_points)
+    for first, second in zip(reduced, reduced[1:]):
+        add_track(
+            board,
+            net,
+            point(*first),
+            point(*second),
+            layer_ids[run_layer],
+            width_mm,
+        )
+
+
+def ensure_connection(
+    board: pcbnew.BOARD,
+    net_name: str,
+    start: pcbnew.VECTOR2I,
+    goal: pcbnew.VECTOR2I,
+    width_mm: float,
+    **kwargs,
+) -> None:
+    if not are_connected(board, net_name, start, goal):
+        autoroute_connection(
+            board, net_name, start, goal, width_mm, **kwargs
+        )
+
+
+def complete_rf(board: pcbnew.BOARD) -> None:
+    ensure_connection(
+        board,
+        "GND",
+        pad(board, "U3", "2").GetPosition(),
+        pad(board, "U6", "9").GetPosition(),
+        0.2,
+        start_layers=(0,),
+    )
+    for net_name, source, connector_pin in (
+        ("FWD_V", ("U1", "4"), "9"),
+        ("FREQ", ("U3", "1"), "11"),
+    ):
+        escape_vias = [
+            item
+            for item in board.GetTracks()
+            if isinstance(item, pcbnew.PCB_VIA)
+            and item.GetNetname() == net_name
+            and item.IsLocked()
+            and pcbnew.ToMM(item.GetWidth(pcbnew.F_Cu)) <= 0.61
+        ]
+        if len(escape_vias) > 1:
+            raise RuntimeError(
+                f"expected at most one locked {net_name} escape via, got "
+                f"{len(escape_vias)}"
+            )
+        start = (
+            escape_vias[0].GetPosition()
+            if escape_vias
+            else pad(board, *source).GetPosition()
+        )
+        ensure_connection(
+            board,
+            net_name,
+            start,
+            pad(board, "J3", connector_pin).GetPosition(),
+            0.5,
+            clearance_mm=1.6,
+            start_layers=(0, 1) if escape_vias else (0,),
+        )
+
+    for net_name, first, second, width in (
+        ("3V3", ("C31", "1"), ("U4", "10"), 1.2),
+        ("3V3", ("C32", "1"), ("U5", "10"), 1.2),
+        ("SR5", ("U4", "5"), ("U6", "6"), 0.45),
+        ("SR13", ("U5", "5"), ("U7", "6"), 0.45),
+    ):
+        ensure_connection(
+            board,
+            net_name,
+            pad(board, *first).GetPosition(),
+            pad(board, *second).GetPosition(),
+            width,
+        )
+    ensure_connection(
+        board,
+        "DRV0",
+        pad(board, "K1", "2").GetPosition(),
+        pad(board, "U6", "18").GetPosition(),
+        0.45,
+        clearance_mm=1.6,
+    )
+    ensure_connection(
+        board,
+        "FWD_RAW",
+        pad(board, "C26", "1").GetPosition(),
+        pad(board, "T2", "3").GetPosition(),
+        0.5,
+        clearance_mm=1.6,
+    )
+
+
+def complete_control(board: pcbnew.BOARD) -> None:
+    for net_name, pico_pin, adc_pin, panel_pin in (
+        ("I2C_SDA", "11", "9", "3"),
+        ("I2C_SCL", "12", "10", "4"),
+    ):
+        ensure_connection(
+            board,
+            net_name,
+            pad(board, "A1", pico_pin).GetPosition(),
+            pad(board, "J3", panel_pin).GetPosition(),
+            0.2,
+        )
+        ensure_connection(
+            board,
+            net_name,
+            pad(board, "U1", adc_pin).GetPosition(),
+            pad(board, "J3", panel_pin).GetPosition(),
+            0.2,
+            start_layers=(0,),
+            step_mm=0.25,
+            clearance_mm=0.2,
+        )
+    ensure_connection(
+        board,
+        "GND",
+        pad(board, "U1", "3").GetPosition(),
+        pad(board, "A1", "3").GetPosition(),
+        0.2,
+        start_layers=(0,),
+        step_mm=0.25,
+        clearance_mm=0.2,
+    )
+    ensure_connection(
+        board,
+        "FREQ",
+        pad(board, "A1", "9").GetPosition(),
+        pad(board, "J2", "11").GetPosition(),
+        0.5,
+    )
+    for net_name, adc_pin, connector_pin in (
+        ("FWD_V", "4", "9"),
+        ("REV_V", "5", "10"),
+        ("RF_TEMP", "7", "12"),
+    ):
+        escape_vias = [
+            item
+            for item in board.GetTracks()
+            if isinstance(item, pcbnew.PCB_VIA)
+            and item.GetNetname() == net_name
+            and item.IsLocked()
+            and pcbnew.ToMM(item.GetWidth(pcbnew.F_Cu)) <= 0.61
+        ]
+        if len(escape_vias) > 1:
+            raise RuntimeError(
+                f"expected at most one locked {net_name} escape via, got "
+                f"{len(escape_vias)}"
+            )
+        start = (
+            escape_vias[0].GetPosition()
+            if escape_vias
+            else pad(board, "U1", adc_pin).GetPosition()
+        )
+        ensure_connection(
+            board,
+            net_name,
+            start,
+            pad(board, "J2", connector_pin).GetPosition(),
+            0.2,
+            start_layers=(0, 1) if escape_vias else (0,),
+            step_mm=0.25,
+            clearance_mm=0.2,
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("kind", choices=("rf", "control"))
+    parser.add_argument("board", type=Path)
+    args = parser.parse_args()
+
+    board_path = args.board.resolve()
+    board = pcbnew.LoadBoard(str(board_path))
+    (complete_rf if args.kind == "rf" else complete_control)(board)
+    pcbnew.SaveBoard(str(board_path), board)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

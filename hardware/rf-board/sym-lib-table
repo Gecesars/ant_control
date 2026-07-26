@@ -1,0 +1,11 @@
+(sym_lib_table
+  (lib (name "AC_MCU")(type "KiCad")(uri "${KIPRJMOD}/../libraries/AC_MCU.kicad_sym")(options "")(descr "Project-local controller symbols"))
+  (version 7)
+  (lib (name "74xx")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/74xx.kicad_sym")(options "")(descr ""))
+  (lib (name "Comparator")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/Comparator.kicad_sym")(options "")(descr ""))
+  (lib (name "Connector_Generic")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/Connector_Generic.kicad_sym")(options "")(descr ""))
+  (lib (name "Device")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/Device.kicad_sym")(options "")(descr ""))
+  (lib (name "Relay")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/Relay.kicad_sym")(options "")(descr ""))
+  (lib (name "Transistor_Array")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/Transistor_Array.kicad_sym")(options "")(descr ""))
+  (lib (name "power")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/power.kicad_sym")(options "")(descr ""))
+)

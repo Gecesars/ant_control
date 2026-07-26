@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "unit_serial": "REV-A-0001",
+  "adc": {
+    "gain": 1.0,
+    "offset_volts": 0.0,
+    "vin_divider_ratio": 5.5454545
+  },
+  "detectors": {
+    "forward": {
+      "slope_volts_per_db": 0.025,
+      "intercept_dbm_at_zero_volts": -84.0,
+      "path_loss_db": 46.0,
+      "offset_db": 0.0
+    },
+    "reflected": {
+      "slope_volts_per_db": 0.025,
+      "intercept_dbm_at_zero_volts": -84.0,
+      "path_loss_db": 46.0,
+      "offset_db": 0.0
+    }
+  },
+  "frequency_correction_ppm": 0.0,
+  "thermistor": {
+    "r25_ohm": 10000.0,
+    "beta_kelvin": 3977.0,
+    "series_ohm": 10000.0
+  },
+  "inductance_uh": [0.1, 0.22, 0.47, 1.0, 2.2, 4.7, 10.0],
+  "capacitance_pf": [47.0, 100.0, 220.0, 470.0, 1000.0, 2200.0, 4700.0]
+}

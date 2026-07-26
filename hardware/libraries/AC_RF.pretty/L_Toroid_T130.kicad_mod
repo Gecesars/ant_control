@@ -1,0 +1,13 @@
+(footprint "L_Toroid_T130"
+  (version 20240108)
+  (generator "pcbnew")
+  (layer "F.Cu")
+  (descr "Horizontal T130 powdered-iron toroid with 35 mm lead pitch")
+  (attr through_hole)
+  (fp_circle (center 0 0) (end 17 0) (stroke (width 0.5) (type default)) (fill none) (layer "F.SilkS"))
+  (fp_circle (center 0 0) (end 9 0) (stroke (width 0.3) (type default)) (fill none) (layer "F.SilkS"))
+  (fp_text reference "REF**" (at 0 -20 0) (layer "F.SilkS") (effects (font (size 1.5 1.5) (thickness 0.3))))
+  (fp_text value "L_Toroid_T130" (at 0 20 0) (layer "F.Fab") (effects (font (size 1.27 1.27) (thickness 0.2))))
+  (pad "1" thru_hole rect (at -17.5 0) (size 6 6) (drill 2.4) (layers "*.Cu" "*.Mask"))
+  (pad "2" thru_hole circle (at 17.5 0) (size 6 6) (drill 2.4) (layers "*.Cu" "*.Mask"))
+)

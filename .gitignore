@@ -1,0 +1,25 @@
+# Build and generated artifacts
+build/
+dist/
+*.bak
+*.tmp
+*.lck
+*-backups/
+
+# KiCad local/user state
+*.kicad_prl
+fp-info-cache
+
+# FreeCAD recovery/autosave files
+*.FCStd1
+*.FCBak
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Editor and OS files
+.DS_Store
+.vscode/
+*.swp
