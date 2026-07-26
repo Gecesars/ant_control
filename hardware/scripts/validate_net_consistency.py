@@ -112,6 +112,50 @@ def physical_checks(path: Path) -> list[str]:
             f"expected {expected[0]} x {expected[1]} mm including line width"
         )
 
+    is_pyboard = "pyboard" in path.name
+    if is_pyboard:
+        controller = board.FindFootprintByReference("A1")
+        if controller is None:
+            errors.append("A1 Pyboard carrier footprint is missing")
+        else:
+            expected_footprint = "Pyboard_v1.1_Dual_1x16"
+            actual_footprint = controller.GetFPID().GetLibItemName().wx_str()
+            if actual_footprint != expected_footprint:
+                errors.append(
+                    f"A1 footprint is {actual_footprint}; "
+                    f"expected {expected_footprint}"
+                )
+            pads = {
+                str(pad.GetNumber()): pad.GetNetname()
+                for pad in controller.Pads()
+            }
+            if len(pads) != 32:
+                errors.append(f"A1 has {len(pads)} pads; expected 32")
+            expected_nets = {
+                "9": "I2C_SCL",
+                "10": "I2C_SDA",
+                "14": "GND",
+                "15": "3V3",
+                "16": "5V",
+                "17": "5V",
+                "18": "3V3",
+                "19": "GND",
+                "23": "",
+                "24": "",
+                "25": "SER",
+                "26": "OE_N",
+                "27": "SRCLK",
+                "28": "RCLK",
+                "32": "FREQ",
+            }
+            for pad, expected_net in expected_nets.items():
+                actual_net = pads.get(pad)
+                if actual_net != expected_net:
+                    errors.append(
+                        f"A1.{pad}: net {actual_net or '<none>'}; "
+                        f"expected {expected_net or '<none>'}"
+                    )
+
     if not is_rf:
         return errors
     if board.FindFootprintByReference("R21") is None:

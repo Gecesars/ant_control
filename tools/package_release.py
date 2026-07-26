@@ -54,12 +54,17 @@ def main() -> int:
             for path in files
             if path.is_relative_to(project / "hardware" / "fabrication")
             or path.is_relative_to(project / "mechanical")
+            or path.is_relative_to(project / "docs" / "STM32F405RG")
             or path in {
                 project / "docs" / "assembly.md",
                 project / "docs" / "manufacturing.md",
                 project / "docs" / "safety.md",
                 project / "docs" / "test-plan.md",
                 project / "hardware" / "bom" / "antenna-coupler-rev-a.csv",
+                project
+                / "hardware"
+                / "bom"
+                / "antenna-coupler-pyboard-v1.1.csv",
             }
         ],
     )
@@ -74,6 +79,12 @@ def main() -> int:
             uf2,
             project / "docs" / "firmware.md",
             project / "docs" / "safety.md",
+            *[
+                path
+                for path in files
+                if path.is_relative_to(project / "firmware" / "pyboard")
+                or path.is_relative_to(project / "docs" / "STM32F405RG")
+            ],
         ],
     )
 

@@ -10,6 +10,11 @@ O repositório contém dois níveis:
   hardware, grava a palavra de bypass, mantém `OE_N` em estado seguro e alimenta
   o watchdog.
 
+A variante STM32F405RG adiciona `firmware/pyboard`, uma imagem MicroPython de
+bring-up com a mesma palavra zero e leitura diagnóstica do MMA7660. Ela não é uma
+porta de campo; o plano para reutilizar o núcleo C++ está em
+`STM32F405RG/firmware-port.md`.
+
 Por decisão de segurança, a imagem Rev A ainda **não executa sintonia autônoma,
 não aciona PTT, não lê o ADS1115 e não grava memória**. Esses recursos só devem
 ser integrados depois de TP-DC e TP-RF-01 a TP-RF-05 em hardware real. O núcleo

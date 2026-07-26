@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Write stable SHA-256 manifests for the two fabrication packages."""
+"""Write stable SHA-256 manifests for the three fabrication packages."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def digest(path: Path) -> str:
 def main() -> int:
     project = Path(__file__).resolve().parents[1]
     fabrication = project / "hardware" / "fabrication"
-    for board_name in ("rf", "control"):
+    for board_name in ("rf", "control", "control-pyboard"):
         board_dir = fabrication / board_name
         manifest = board_dir / "SHA256SUMS"
         files = sorted(

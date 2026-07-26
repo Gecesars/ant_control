@@ -1,9 +1,12 @@
-# antenna-coupler
+# ant_control — antenna-coupler
+
+Repositório oficial: [Gecesars/ant_control](https://github.com/Gecesars/ant_control).
 
 Acoplador automático de antena HF, aberto e reparável, para estações de até
 100 W PEP. O projeto usa uma rede L comutada por relés, medição direcional
-forward/reflected baseada em ponte tandem-match, controle por Raspberry Pi Pico
-(RP2040), interface local e USB.
+forward/reflected baseada em ponte tandem-match e controladora intercambiável:
+Raspberry Pi Pico H (RP2040) ou Pyboard v1.1 (STM32F405RG), com interface local
+e USB.
 
 > **Estado: Rev A — pronto para protótipo, ainda não validado em potência.**
 > Os arquivos foram verificados por ferramentas, simulação e testes de software,
@@ -26,12 +29,39 @@ forward/reflected baseada em ponte tandem-match, controle por Raspberry Pi Pico
 | Alimentação | 11–15 Vcc, 2 A, negativo no chassi |
 | Gabinete | Alumínio, 380 × 280 × 130 mm, seção RF blindada |
 | Placas | RF 340 × 220 mm; controle 160 × 100 mm |
+| Controladoras | Pico H de referência; variante Pyboard v1.1 documentada |
+
+## Galeria do projeto
+
+As dez imagens abaixo são geradas diretamente das fontes KiCad e FreeCAD por
+`./tools/generate-readme-images.sh`.
+
+| Pico H — esquema | Pyboard v1.1 — esquema |
+|---|---|
+| ![Esquema da controladora Pico H](docs/images/01-pico-schematic.png) | ![Esquema da controladora Pyboard v1.1](docs/images/04-pyboard-schematic.png) |
+
+| Pico H — PCB | Pyboard v1.1 — PCB |
+|---|---|
+| ![Layout do PCB Pico H](docs/images/02-pico-pcb-layout.png) | ![Layout do PCB Pyboard](docs/images/05-pyboard-pcb-layout.png) |
+
+| Pico H — vista 3D | Pyboard v1.1 — vista 3D |
+|---|---|
+| ![Vista 3D do PCB Pico H](docs/images/03-pico-pcb-3d.png) | ![Vista 3D do PCB Pyboard](docs/images/06-pyboard-pcb-3d.png) |
+
+| Placa RF — esquema | Placa RF — PCB |
+|---|---|
+| ![Esquema da placa RF](docs/images/07-rf-schematic.png) | ![Layout do PCB RF](docs/images/08-rf-pcb-layout.png) |
+
+| Placa RF — vista 3D | Gabinete — estrutura FreeCAD |
+|---|---|
+| ![Vista 3D da placa RF](docs/images/09-rf-pcb-3d.png) | ![Vista 3D explodida do gabinete](docs/images/10-enclosure-freecad-3d.png) |
 
 ## Estrutura
 
-- `docs/`: requisitos, arquitetura, segurança, teoria, fabricação e uso.
+- `docs/`: requisitos, arquitetura, segurança, teoria, fabricação, uso e o
+  dossiê `STM32F405RG/`.
 - `hardware/`: projetos KiCad, bibliotecas locais, BOM e saídas de fabricação.
-- `firmware/`: firmware RP2040 e núcleo testável no computador.
+- `firmware/`: firmware RP2040, bring-up Pyboard e núcleo testável no computador.
 - `mechanical/`: fontes FreeCAD e exportações STEP/STL.
 - `simulation/`: modelo da rede L, cargas e relatórios de cobertura.
 - `tools/`: validações e exportações reproduzíveis.
@@ -45,9 +75,10 @@ forward/reflected baseada em ponte tandem-match, controle por Raspberry Pi Pico
 ```
 
 `run-checks.sh` testa o núcleo no computador, a simulação, ERC/DRC, a igualdade
-entre as redes de esquema e PCB, a BOM e o binário RP2040. Os caminhos locais de
-KiCad, FreeCAD, Pico SDK e compilador Arm são detectados pelos wrappers em
-`tools/`. Nenhuma ferramenta proprietária é necessária.
+entre as redes dos três esquemas/PCBs, ambas as BOMs, o binário RP2040 e a
+sintaxe do bring-up Pyboard. Os caminhos locais de KiCad, FreeCAD, Pico SDK e
+compilador Arm são detectados pelos wrappers em `tools/`. Nenhuma ferramenta
+proprietária é necessária.
 
 Para regenerar fontes e entregáveis:
 
@@ -57,6 +88,13 @@ Para regenerar fontes e entregáveis:
 ./tools/generate-mechanical.sh
 ./tools/export-fabrication.sh
 python3 tools/package_release.py
+```
+
+Para regenerar somente a variante STM32 sem substituir as PCBs originais:
+
+```bash
+./tools/generate-hardware.sh --pyboard-only
+./tools/route-pcbs.sh pyboard
 ```
 
 ## Antes de fabricar

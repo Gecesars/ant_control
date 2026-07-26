@@ -18,13 +18,19 @@ route_board() {
     local kind=$3
     local dsn="$route_dir/$stem.dsn"
     local ses="$route_dir/$stem.ses"
+    local passes=8
+    if [[ "$kind" == control_pyboard ]]; then
+        # Two bounded passes plus complete_routes.py avoid Freerouting spending
+        # minutes on a third search for the final carrier escapes.
+        passes=2
+    fi
 
     python3 "$project_root/hardware/scripts/specctra_io.py" export "$board_path" "$dsn"
     "$project_root/tools/freerouting.sh" \
         -de "$dsn" \
         -do "$ses" \
         -l en \
-        -mp 8 \
+        -mp "$passes" \
         --gui.enabled=false \
         --router.optimizer.enabled=false
     python3 "$project_root/hardware/scripts/specctra_io.py" import "$board_path" "$ses"
@@ -34,6 +40,7 @@ route_board() {
     # connectivity after that decision and route from the actual SMD pad if
     # Freerouting had depended on the discarded spur.
     python3 "$project_root/hardware/scripts/complete_routes.py" "$kind" "$board_path"
+    python3 "$project_root/hardware/scripts/finalize_board.py" "$board_path"
     "$project_root/tools/fill-zones.sh" "$board_path"
 }
 
@@ -50,7 +57,13 @@ if [[ "$selection" == "all" || "$selection" == "control" ]]; then
         antenna-coupler-control \
         control
 fi
-if [[ "$selection" != "all" && "$selection" != "rf" && "$selection" != "control" ]]; then
-    echo "usage: $0 [all|rf|control]" >&2
+if [[ "$selection" == "all" || "$selection" == "pyboard" ]]; then
+    route_board \
+        "$project_root/hardware/control-board-pyboard/antenna-coupler-control-pyboard.kicad_pcb" \
+        antenna-coupler-control-pyboard \
+        control_pyboard
+fi
+if [[ "$selection" != "all" && "$selection" != "rf" && "$selection" != "control" && "$selection" != "pyboard" ]]; then
+    echo "usage: $0 [all|rf|control|pyboard]" >&2
     exit 2
 fi

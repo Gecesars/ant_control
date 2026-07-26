@@ -14,14 +14,21 @@ export LD_LIBRARY_PATH="$kicad_root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:
 mkdir -p "$report_dir"
 cd "$project_root"
 
-for target in rf control; do
-    if [[ "$target" == rf ]]; then
-        project=antenna-coupler-rf
-        directory=hardware/rf-board
-    else
-        project=antenna-coupler-control
-        directory=hardware/control-board
-    fi
+for target in rf control pyboard; do
+    case "$target" in
+        rf)
+            project=antenna-coupler-rf
+            directory=hardware/rf-board
+            ;;
+        control)
+            project=antenna-coupler-control
+            directory=hardware/control-board
+            ;;
+        pyboard)
+            project=antenna-coupler-control-pyboard
+            directory=hardware/control-board-pyboard
+            ;;
+    esac
     schematic="$directory/$project.kicad_sch"
     board="$directory/$project.kicad_pcb"
     xml="$report_dir/$target.xml"
@@ -37,4 +44,4 @@ for target in rf control; do
     python3 hardware/scripts/validate_net_consistency.py "$xml" "$board"
 done
 
-echo "KiCad ERC, DRC and schematic/PCB net consistency: PASS"
+echo "KiCad ERC, DRC and net consistency (RF, Pico and Pyboard): PASS"

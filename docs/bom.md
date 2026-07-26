@@ -1,10 +1,12 @@
 # BOM e seleção de componentes
 
-A BOM canônica é `hardware/bom/antenna-coupler-rev-a.csv`. Ela diferencia
-componentes candidatos de peças já qualificadas. Na Rev A, todos os itens do
-caminho de RF marcados como `critical=yes` ainda precisam de validação física.
-As referências `RF` e `CTRL`, quantidades e footprints são comparadas
-automaticamente com os netlists KiCad por `tools/validate_bom.py`.
+Há duas BOMs canônicas: `hardware/bom/antenna-coupler-rev-a.csv` para Pico H e
+`hardware/bom/antenna-coupler-pyboard-v1.1.csv` para Pyboard. A segunda é gerada
+da primeira por `tools/generate_pyboard_bom.py`, trocando somente A1; todos os
+outros itens permanecem sincronizados. Elas diferenciam componentes candidatos
+de peças já qualificadas. Na Rev A, todos os itens do caminho de RF marcados
+como `critical=yes` ainda precisam de validação física. Referências, quantidades
+e footprints são comparados automaticamente com os netlists KiCad.
 
 ## Regras de substituição
 
@@ -16,6 +18,8 @@ automaticamente com os netlists KiCad por `tools/validate_bom.py`.
 - Núcleos: não substituir apenas por cor; confirmar fabricante, material e AL.
 - AD8307: não aceitar peças sem rastreabilidade.
 - Pico: usar versão sem rádio para reduzir emissões no compartimento.
+- Pyboard: usar somente v1.1 com STM32F405RG e confirmar o encaixe dos dois
+  headers 1×16 antes de fabricar em lote.
 
 Os MPNs de capacitores de alta tensão são candidatos de engenharia e precisam
 ser reconfirmados no distribuidor e no datasheet antes da compra. Quando um valor

@@ -50,11 +50,32 @@ def main() -> int:
     def point_key(position: pcbnew.VECTOR2I) -> tuple[int, int]:
         return position.x, position.y
 
+    # complete_routes.py may revisit the same layer transition after importing
+    # a partially routed session. Keep one physical via at each exact net,
+    # position and geometry tuple.
+    seen_vias: set[tuple[int, int, int, int, int]] = set()
+    for via in tracks:
+        if not isinstance(via, pcbnew.PCB_VIA):
+            continue
+        position = via.GetPosition()
+        key = (
+            via.GetNetCode(),
+            position.x,
+            position.y,
+            via.GetWidth(pcbnew.F_Cu),
+            via.GetDrillValue(),
+        )
+        if key in seen_vias:
+            remove_items.append(via)
+        else:
+            seen_vias.add(key)
+
     for via in tracks:
         if (
             not isinstance(via, pcbnew.PCB_VIA)
             or not via.IsLocked()
             or via.GetNetname() not in escape_nets
+            or via in remove_items
         ):
             continue
         via_key = point_key(via.GetPosition())

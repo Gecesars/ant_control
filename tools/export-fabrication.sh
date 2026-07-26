@@ -8,14 +8,21 @@ output_root="$project_root/hardware/fabrication"
 mkdir -p "$output_root"
 cd "$project_root"
 
-for target in rf control; do
-    if [[ "$target" == rf ]]; then
-        stem=antenna-coupler-rf
-        source_dir=hardware/rf-board
-    else
-        stem=antenna-coupler-control
-        source_dir=hardware/control-board
-    fi
+for target in rf control control-pyboard; do
+    case "$target" in
+        rf)
+            stem=antenna-coupler-rf
+            source_dir=hardware/rf-board
+            ;;
+        control)
+            stem=antenna-coupler-control
+            source_dir=hardware/control-board
+            ;;
+        control-pyboard)
+            stem=antenna-coupler-control-pyboard
+            source_dir=hardware/control-board-pyboard
+            ;;
+    esac
     board="$source_dir/$stem.kicad_pcb"
     schematic="$source_dir/$stem.kicad_sch"
     output="$output_root/$target"

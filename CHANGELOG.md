@@ -15,3 +15,7 @@ Todas as mudanças relevantes serão registradas neste arquivo.
 - Pacotes Gerber/Excellon/IPC-D-356/PDF com manifestos SHA-256.
 - Gabinete espaçoso 380 × 280 × 130 mm e montagem nativa FreeCAD.
 - Toolchain local reproduzível em disco de dados separado.
+- Variante AC-CTRL-F405 para Pyboard v1.1/STM32F405RG, com KiCad roteado,
+  footprint, BOM, pacote fabril e firmware MicroPython de bring-up.
+- Dossiê `docs/STM32F405RG` com comparação Pico, pinagem, alimentação,
+  mecânica, segurança, testes e plano da porta nativa.

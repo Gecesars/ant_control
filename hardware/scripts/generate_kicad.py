@@ -692,10 +692,26 @@ def build_rf_schematic(path: Path) -> SchematicBuilder:
     return b
 
 
-def build_control_schematic(path: Path) -> SchematicBuilder:
+def build_control_schematic(
+    path: Path,
+    controller: str = "pico",
+) -> SchematicBuilder:
+    if controller not in {"pico", "pyboard"}:
+        raise ValueError(f"unsupported controller {controller}")
+    is_pyboard = controller == "pyboard"
+    project_name = (
+        "antenna-coupler-control-pyboard"
+        if is_pyboard
+        else "antenna-coupler-control"
+    )
+    controller_name = (
+        "STM32F405RG / Pyboard v1.1"
+        if is_pyboard
+        else "RP2040 controller"
+    )
     b = SchematicBuilder(
-        "antenna-coupler-control",
-        "AC-CTRL-100 — protected power, RP2040 controller, ADC and interfaces",
+        project_name,
+        f"AC-CTRL-100 — protected power, {controller_name}, ADC and interfaces",
         "A3",
     )
     b.note("11–15 V INPUT, PROTECTION AND 5 V CONVERSION", 18, 15, 1.7)
@@ -731,49 +747,105 @@ def build_control_schematic(path: Path) -> SchematicBuilder:
         )
     )
 
-    b.note("RP2040 CONTROLLER", 18, 70, 1.7)
-    pico_nets: dict[str, str | None] = {
-        "4": "SER",
-        "5": "SRCLK",
-        "6": "RCLK",
-        "7": "OE_N",
-        "9": "FREQ",
-        "11": "I2C_SDA",
-        "12": "I2C_SCL",
-        "14": "ENC_A",
-        "15": "ENC_B",
-        "16": "ENC_SW",
-        "17": "TUNE_SW",
-        "19": "BYPASS_SW",
-        "20": "PTT_IN",
-        "21": "PTT_OUT",
-        "22": "INHIBIT",
-        "24": "FAULT_LED",
-        "25": "TUNE_LED",
-        "26": "POWER_LED",
-        "27": "RF_LED",
-        "30": None,
-        "36": "3V3",
-        "37": None,
-        "39": "5V",
-        "40": None,
-    }
-    for pin in ("3", "8", "13", "18", "23", "28", "38"):
-        pico_nets[pin] = "GND"
-    pico_nets["33"] = "AGND"
-    b.add(
-        SymbolSpec(
-            "AC_MCU",
-            "RaspberryPi_Pico",
-            "A1",
-            "Raspberry Pi Pico H",
-            "Module:RaspberryPi_Pico_Common_THT",
-            90,
-            115,
-            pico_nets,
-            "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+    if is_pyboard:
+        b.note("STM32F405RG / PYBOARD V1.1 CONTROLLER", 18, 70, 1.7)
+        pyboard_nets: dict[str, str | None] = {
+            "1": "ENC_A",       # Y1 / PC6
+            "2": "ENC_B",       # Y2 / PC7
+            "3": "ENC_SW",      # Y3 / PB8
+            "4": "TUNE_SW",     # Y4 / PB9
+            "5": "BYPASS_SW",   # Y5 / PB12
+            "6": "PTT_IN",      # Y6 / PB13
+            "7": "PTT_OUT",     # Y7 / PB14
+            "8": "INHIBIT",     # Y8 / PB15
+            "9": "I2C_SCL",     # Y9 / PB10 / I2C2_SCL
+            "10": "I2C_SDA",    # Y10 / PB11 / I2C2_SDA
+            "11": "POWER_LED",  # Y11 / PB0
+            "12": "RF_LED",     # Y12 / PB1
+            "13": None,         # RST
+            "14": "GND",
+            "15": "3V3",
+            "16": "5V",         # V+
+            "17": "5V",         # V+
+            "18": "3V3",
+            "19": "GND",
+            "20": None,         # RST
+            "21": "TUNE_LED",   # X12 / PC5
+            "22": "FAULT_LED",  # X11 / PC4
+            "23": None,         # X10 / PB7 / I2C1_SDA reserved MMA7660
+            "24": None,         # X9 / PB6 / I2C1_SCL reserved MMA7660
+            "25": "SER",        # X8 / PA7 / SPI1_MOSI
+            "26": "OE_N",       # X7 / PA6
+            "27": "SRCLK",      # X6 / PA5 / SPI1_SCK
+            "28": "RCLK",       # X5 / PA4
+            "29": None,         # X4 / PA3
+            "30": None,         # X3 / PA2
+            "31": None,         # X2 / PA1
+            "32": "FREQ",       # X1 / PA0 / TIM2_CH1
+        }
+        b.add(
+            SymbolSpec(
+                "Connector_Generic",
+                "Conn_02x16_Odd_Even",
+                "A1",
+                "MicroPython Pyboard v1.1",
+                "AC_RF:Pyboard_v1.1_Dual_1x16",
+                90,
+                115,
+                pyboard_nets,
+                "https://micropython.org/resources/PYBv11-schematics.pdf",
+            )
         )
-    )
+        b.note(
+            "MMA7660 uses internal I2C1. Panel/ADS1115 use separate I2C2 on Y9/Y10.",
+            18,
+            162,
+            1.1,
+        )
+    else:
+        b.note("RP2040 CONTROLLER", 18, 70, 1.7)
+        pico_nets: dict[str, str | None] = {
+            "4": "SER",
+            "5": "SRCLK",
+            "6": "RCLK",
+            "7": "OE_N",
+            "9": "FREQ",
+            "11": "I2C_SDA",
+            "12": "I2C_SCL",
+            "14": "ENC_A",
+            "15": "ENC_B",
+            "16": "ENC_SW",
+            "17": "TUNE_SW",
+            "19": "BYPASS_SW",
+            "20": "PTT_IN",
+            "21": "PTT_OUT",
+            "22": "INHIBIT",
+            "24": "FAULT_LED",
+            "25": "TUNE_LED",
+            "26": "POWER_LED",
+            "27": "RF_LED",
+            "30": None,
+            "36": "3V3",
+            "37": None,
+            "39": "5V",
+            "40": None,
+        }
+        for pin in ("3", "8", "13", "18", "23", "28", "38"):
+            pico_nets[pin] = "GND"
+        pico_nets["33"] = "AGND"
+        b.add(
+            SymbolSpec(
+                "AC_MCU",
+                "RaspberryPi_Pico",
+                "A1",
+                "Raspberry Pi Pico H",
+                "Module:RaspberryPi_Pico_Common_THT",
+                90,
+                115,
+                pico_nets,
+                "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+            )
+        )
     b.add(passive("R", "R13", "100K 1%",
                   "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
                   160, 135, "VREL", "VIN_ADC"))
@@ -782,7 +854,7 @@ def build_control_schematic(path: Path) -> SchematicBuilder:
                   185, 135, "VIN_ADC", "GND"))
     b.add(passive("R", "R16", "0R",
                   "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
-                  205, 135, "AGND", "GND"))
+                  205, 135, "GND" if is_pyboard else "AGND", "GND"))
     b.add(
         SymbolSpec(
             "power",
@@ -797,6 +869,25 @@ def build_control_schematic(path: Path) -> SchematicBuilder:
             on_board=False,
         )
     )
+    if is_pyboard:
+        for flag_number, flag_net, flag_x in (
+            (2002, "3V3", 182),
+            (2003, "GND", 189),
+        ):
+            b.add(
+                SymbolSpec(
+                    "power",
+                    "PWR_FLAG",
+                    f"#FLG{flag_number}",
+                    "PWR_FLAG",
+                    "",
+                    flag_x,
+                    35,
+                    {"1": flag_net},
+                    in_bom=False,
+                    on_board=False,
+                )
+            )
 
     b.add(
         SymbolSpec(
@@ -1263,9 +1354,18 @@ def build_rf_board(builder: SchematicBuilder, path: Path) -> None:
     board.write(path)
 
 
-def build_control_board(builder: SchematicBuilder, path: Path) -> None:
+def build_control_board(
+    builder: SchematicBuilder,
+    path: Path,
+    controller: str = "pico",
+) -> None:
     specs = _specs_by_ref(builder)
-    board = BoardBuilder(160, 100, "AC-CTRL-100  •  RP2040 CONTROLLER")
+    title = (
+        "AC-CTRL-F405  •  PYBOARD V1.1"
+        if controller == "pyboard"
+        else "AC-CTRL-100  •  RP2040 CONTROLLER"
+    )
+    board = BoardBuilder(160, 100, title)
     fixed: dict[str, tuple[float, float, float]] = {
         "J1": (12, 18, 90), "F1": (34, 18, 0), "Q1": (58, 18, 0),
         "D1": (78, 18, 0), "U6": (98, 18, 0), "A1": (60, 58, 90),
@@ -1287,6 +1387,14 @@ def build_control_board(builder: SchematicBuilder, path: Path) -> None:
     for index, (x, y) in enumerate(((5, 5), (155, 5), (5, 95), (155, 95)), start=1):
         board.mounting_hole(f"H{index}", x, y)
     board.text("F1 2A • 11–15 VDC • NEGATIVE GROUND", 62, 30, pcbnew.F_SilkS, 1.1)
+    if controller == "pyboard":
+        board.text(
+            "MMA7660/I2C1 RESERVED • ADS/PANEL ON I2C2",
+            72,
+            84,
+            pcbnew.F_SilkS,
+            0.9,
+        )
     board.fanout_smd("U1")
     board.ground_zone([(2, 2), (158, 2), (158, 98), (2, 98)])
     board.write(path)
@@ -1391,17 +1499,48 @@ def main() -> int:
         action="store_true",
         help="regenerate projects and schematics without replacing routed PCBs",
     )
+    parser.add_argument(
+        "--pyboard-only",
+        action="store_true",
+        help="generate only the Pyboard v1.1 control-board variant",
+    )
     args = parser.parse_args()
     write_custom_symbols()
+    if args.pyboard_only:
+        pyboard_dir = ROOT / "hardware/control-board-pyboard"
+        write_project(pyboard_dir, "antenna-coupler-control-pyboard")
+        print("generating Pyboard control schematic", flush=True)
+        pyboard_control = build_control_schematic(
+            pyboard_dir / "antenna-coupler-control-pyboard.kicad_sch",
+            controller="pyboard",
+        )
+        if not args.schematics_only:
+            print("generating Pyboard control PCB", flush=True)
+            build_control_board(
+                pyboard_control,
+                pyboard_dir / "antenna-coupler-control-pyboard.kicad_pcb",
+                controller="pyboard",
+            )
+            print("generated native Pyboard KiCad schematic and PCB")
+        else:
+            print("generated native Pyboard schematic; routed PCB preserved")
+        return 0
     rf_dir = ROOT / "hardware/rf-board"
     control_dir = ROOT / "hardware/control-board"
+    pyboard_dir = ROOT / "hardware/control-board-pyboard"
     write_project(rf_dir, "antenna-coupler-rf")
     write_project(control_dir, "antenna-coupler-control")
+    write_project(pyboard_dir, "antenna-coupler-control-pyboard")
     print("generating RF schematic", flush=True)
     rf = build_rf_schematic(rf_dir / "antenna-coupler-rf.kicad_sch")
     print("generating control schematic", flush=True)
     control = build_control_schematic(
         control_dir / "antenna-coupler-control.kicad_sch"
+    )
+    print("generating Pyboard control schematic", flush=True)
+    pyboard_control = build_control_schematic(
+        pyboard_dir / "antenna-coupler-control-pyboard.kicad_sch",
+        controller="pyboard",
     )
     if not args.schematics_only:
         print("generating RF PCB", flush=True)
@@ -1409,6 +1548,12 @@ def main() -> int:
         print("generating control PCB", flush=True)
         build_control_board(
             control, control_dir / "antenna-coupler-control.kicad_pcb"
+        )
+        print("generating Pyboard control PCB", flush=True)
+        build_control_board(
+            pyboard_control,
+            pyboard_dir / "antenna-coupler-control-pyboard.kicad_pcb",
+            controller="pyboard",
         )
         print("generated native KiCad schematics and PCBs")
     else:

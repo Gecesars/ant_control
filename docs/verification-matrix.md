@@ -16,6 +16,10 @@ Legenda: **Pendente**, **Simulado**, **Verificado em ferramenta**, **Ensaiado**.
 | FW-03 | Teste unitário + power-cycle | Pendente implementação Rev B |
 | FW-04 | Teste de bancada | Pendente; imagem Rev A inicia somente em bypass |
 | FW-05 | Teste de protocolo | Parser verificado / Pendente USB em hardware |
+| PYB-01 | ERC/DRC/netlist da AC-CTRL-F405 | Verificado em ferramenta |
+| PYB-02 | Boot, watchdog e fail-safe STM32 | Pendente HIL |
+| PYB-03 | I²C1 MMA7660 e I²C2 ADS/painel | Pendente hardware |
+| PYB-04 | Porta C++ STM32 de campo | Pendente; MicroPython somente bring-up |
 | ME-01 | Inspeção CAD | Verificado em ferramenta |
 | ME-02 | Inspeção CAD + emissões | Verificado em ferramenta / Pendente ensaio |
 | PS-01 | Fonte programável 11–15 V | Pendente |

@@ -26,6 +26,7 @@ Comandos principais:
 ./tools/route-pcbs.sh all
 ./tools/validate-hardware.sh
 ./tools/generate-mechanical.sh
+./tools/generate-readme-images.sh
 ./tools/build-firmware.sh
 ./tools/export-fabrication.sh
 ./tools/run-checks.sh
@@ -34,4 +35,5 @@ python3 tools/package_release.py
 
 `generate-hardware.sh` sem opção substitui as PCBs pelo estado gerado ainda não
 roteado; execute `route-pcbs.sh all` em seguida. `--schematics-only` preserva as
-PCBs roteadas.
+PCBs roteadas. Para trabalhar isoladamente na variante STM32, use
+`generate-hardware.sh --pyboard-only` e `route-pcbs.sh pyboard`.

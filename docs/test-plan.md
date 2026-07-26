@@ -12,8 +12,11 @@ Execute:
 ./tools/run-checks.sh
 ```
 
-Aceitação: testes C++, simulação, ERC, DRC, correspondência esquema/PCB, BOM e
-compilação UF2 passam sem erro.
+Aceitação: testes C++, simulação, ERC, DRC, correspondência esquema/PCB, BOM,
+compilação UF2 e verificação sintática Pyboard passam sem erro.
+
+Para a AC-CTRL-F405, execute também PYB-00 a PYB-05 em
+`STM32F405RG/bring-up.md` antes de TP-DC-02.
 
 ## TP-DC-01 — placa de controle sem Pico
 
@@ -26,8 +29,8 @@ Aceitação: trilhos dentro de ±5%, fusível/proteção coerentes e consumo sem
 
 ## TP-DC-02 — boot e fail-safe
 
-- Inserir Pico com K0–K15 observáveis e sem RF.
-- Energizar, resetar, remover USB, forçar watchdog e remover o Pico.
+- Inserir Pico ou Pyboard com K0–K15 observáveis e sem RF.
+- Energizar, resetar, remover USB, forçar watchdog e remover a controladora.
 - Abrir `OE_N` no controlador simulando falha de chicote.
 
 Aceitação: nenhuma condição energiza K0 inesperadamente; `R21` mantém `OE_N`

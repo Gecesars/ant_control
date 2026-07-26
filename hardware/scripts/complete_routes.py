@@ -457,15 +457,24 @@ def complete_rf(board: pcbnew.BOARD) -> None:
     )
 
 
-def complete_control(board: pcbnew.BOARD) -> None:
-    for net_name, pico_pin, adc_pin, panel_pin in (
-        ("I2C_SDA", "11", "9", "3"),
-        ("I2C_SCL", "12", "10", "4"),
+def complete_control(
+    board: pcbnew.BOARD,
+    controller: str = "pico",
+) -> None:
+    is_pyboard = controller == "pyboard"
+    controller_pins = (
+        {"I2C_SDA": "10", "I2C_SCL": "9", "GND": "14", "FREQ": "32"}
+        if is_pyboard
+        else {"I2C_SDA": "11", "I2C_SCL": "12", "GND": "3", "FREQ": "9"}
+    )
+    for net_name, adc_pin, panel_pin in (
+        ("I2C_SDA", "9", "3"),
+        ("I2C_SCL", "10", "4"),
     ):
         ensure_connection(
             board,
             net_name,
-            pad(board, "A1", pico_pin).GetPosition(),
+            pad(board, "A1", controller_pins[net_name]).GetPosition(),
             pad(board, "J3", panel_pin).GetPosition(),
             0.2,
         )
@@ -483,7 +492,7 @@ def complete_control(board: pcbnew.BOARD) -> None:
         board,
         "GND",
         pad(board, "U1", "3").GetPosition(),
-        pad(board, "A1", "3").GetPosition(),
+        pad(board, "A1", controller_pins["GND"]).GetPosition(),
         0.2,
         start_layers=(0,),
         step_mm=0.25,
@@ -492,7 +501,7 @@ def complete_control(board: pcbnew.BOARD) -> None:
     ensure_connection(
         board,
         "FREQ",
-        pad(board, "A1", "9").GetPosition(),
+        pad(board, "A1", controller_pins["FREQ"]).GetPosition(),
         pad(board, "J2", "11").GetPosition(),
         0.5,
     )
@@ -533,13 +542,19 @@ def complete_control(board: pcbnew.BOARD) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("kind", choices=("rf", "control"))
+    parser.add_argument("kind", choices=("rf", "control", "control_pyboard"))
     parser.add_argument("board", type=Path)
     args = parser.parse_args()
 
     board_path = args.board.resolve()
     board = pcbnew.LoadBoard(str(board_path))
-    (complete_rf if args.kind == "rf" else complete_control)(board)
+    if args.kind == "rf":
+        complete_rf(board)
+    else:
+        complete_control(
+            board,
+            controller="pyboard" if args.kind == "control_pyboard" else "pico",
+        )
     pcbnew.SaveBoard(str(board_path), board)
     return 0
 

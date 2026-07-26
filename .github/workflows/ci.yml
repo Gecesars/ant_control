@@ -26,4 +26,8 @@ jobs:
         run: |
           python3 simulation/tuner_model.py --self-test
           python3 tools/validate_bom.py hardware/bom/antenna-coupler-rev-a.csv
+          python3 tools/generate_pyboard_bom.py
+          git diff --exit-code -- hardware/bom/antenna-coupler-pyboard-v1.1.csv
+          python3 tools/validate_bom.py hardware/bom/antenna-coupler-pyboard-v1.1.csv
+          python3 -m compileall -q firmware/pyboard
           python3 tools/check_doc_links.py

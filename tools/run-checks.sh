@@ -15,5 +15,11 @@ python3 tools/validate_bom.py \
     hardware/bom/antenna-coupler-rev-a.csv \
     --rf-netlist build/kicad/rf.xml \
     --control-netlist build/kicad/control.xml
+python3 tools/generate_pyboard_bom.py
+python3 tools/validate_bom.py \
+    hardware/bom/antenna-coupler-pyboard-v1.1.csv \
+    --rf-netlist build/kicad/rf.xml \
+    --control-netlist build/kicad/pyboard.xml
+python3 -m compileall -q firmware/pyboard
 python3 tools/check_doc_links.py
 ./tools/build-firmware.sh

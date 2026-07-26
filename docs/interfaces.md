@@ -27,7 +27,7 @@ Use chicote Micro-Fit 3.0 de 12 vias com até 300 mm, pares de retorno próximos
 dos sinais analógicos e alívio de tração. Faça teste de continuidade e de curto
 antes de conectar qualquer placa.
 
-## Painel — J3 da AC-CTRL-100
+## Painel — J3 das placas de controle
 
 | Pino | Sinal | Pino | Sinal |
 |---:|---|---:|---|
@@ -56,8 +56,8 @@ elevar SDA/SCL acima de 3,3 V. Em caso de dúvida alimente-o em 3,3 V após ensa
 | 5 | 3V3 | 20 mA máximos para adaptador |
 | 6 | NC | não conectar |
 
-J4 é um header de desenvolvimento direto ao RP2040. Ele não é isolado, não é
-open-drain de alta tensão e não aceita os 12 V encontrados em alguns rádios.
+J4 é um header de desenvolvimento direto à controladora. Ele não é isolado, não
+é open-drain de alta tensão e não aceita os 12 V encontrados em alguns rádios.
 Para uso na estação, interponha um adaptador optoisolado para entrada e MOSFET
 open-drain protegido para saídas.
 
@@ -69,4 +69,10 @@ open-drain protegido para saídas.
 - Chassi: ligado ao negativo e ao terra RF em um ponto de baixa impedância.
 
 Não alimente simultaneamente pelo USB e por 13,8 V durante investigação de falha
-sem compreender o caminho `VBUS/VSYS` do Pico H.
+sem compreender o caminho `VBUS/VSYS` do Pico H ou `VBUS/V+` da Pyboard.
+
+## Portadora Pyboard
+
+A pinagem completa de A1, incluindo a reserva de X9/X10 para o MMA7660 e o I²C2
+em Y9/Y10, está em `STM32F405RG/pin-mapping.md`. J1–J4 permanecem compatíveis
+com a placa Pico; não se deve cruzar nem reinterpretar o chicote.

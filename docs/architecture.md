@@ -8,8 +8,8 @@
    │            │                                  └── banco C ──┴─ chassi RF
    │                                         lado TX/ANT selecionável
    │
-   ├── amostra de frequência ── limitador/comparador ── RP2040 PIO
-   └── AD8307 FWD/REV ── ADS1115 ── RP2040 ── display/encoder/USB
+   ├── amostra de frequência ── comparador ── controlador Pico/Pyboard
+   └── AD8307 FWD/REV ── ADS1115 ── controlador ── display/encoder/USB
                                                    │
                                   SPI estático ── 2 × 74HC595
                                                    │
@@ -30,13 +30,21 @@
   estáticos durante transmissão.
 - Conector de controle separado do barramento de RF.
 
-### Placa de controle AC-CTRL-100
+### Placa de controle AC-CTRL-100 — referência
 
 - 160 × 100 mm, duas camadas, cobre 1 oz.
 - Raspberry Pi Pico H em soquetes de 2,54 mm.
 - ADS1115 para FWD, REV, tensão de entrada e temperatura.
 - Regulador 5 V, proteção e distribuição de 12 V.
 - Conectores traváveis para RF board, painel e PTT/inhibit.
+
+### Placa de controle AC-CTRL-F405 — variante
+
+- Mesma dimensão, interfaces e alimentação da AC-CTRL-100.
+- Pyboard v1.1 com STM32F405RG em soquetes 2,54 mm.
+- I²C2 atende ADS1115/painel; I²C1 permanece reservado ao acelerômetro MMA7660.
+- microSD, RTC e FPU disponíveis para a futura porta de firmware.
+- Dossiê completo em `docs/STM32F405RG/`.
 
 ### Painel
 

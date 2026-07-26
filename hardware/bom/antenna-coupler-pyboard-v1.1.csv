@@ -1,0 +1,66 @@
+assembly,references,quantity,value,manufacturer,mpn,footprint,rating,critical,datasheet_url,notes
+RF,K0,1,DPDT 12 V,Omron,G2RL-2-DC12,Relay_THT:Relay_DPDT_Omron_G2RL-2,8 A contact candidate,yes,https://components.omron.com/eu-en/sites/components.omron.com.eu/files/datasheet_pdf/J117-E1.pdf,Fail-safe NC bypass; qualify insertion loss and isolation
+RF,K1-K15,15,SPDT 12 V,Omron,G5LE-1-DC12,Relay_THT:Relay_SPDT_Omron-G5LE-1,10 A contact candidate,yes,https://components.omron.com/eu-en/products/relays/G5LE,Seven L plus seven C plus capacitor-side relay; qualify at RF
+RF,L1,1,0.10 uH,Custom,AC-L-AIR-010,AC_RF:L_Aircore_32mm,AWG14 tinned copper,yes,,Wind and measure per docs/inductor-build.md
+RF,L2,1,0.22 uH,Custom,AC-L-AIR-022,AC_RF:L_Aircore_32mm,AWG14 tinned copper,yes,,Wind and measure per docs/inductor-build.md
+RF,L3,1,0.47 uH,Custom,AC-L-AIR-047,AC_RF:L_Aircore_38mm,AWG14 tinned copper,yes,,Wind and measure per docs/inductor-build.md
+RF,L4,1,1.0 uH,Custom,AC-L-T130-100,AC_RF:L_Toroid_T130,AWG16 enamel on T130-2,yes,,Wind and measure per docs/inductor-build.md
+RF,L5,1,2.2 uH,Custom,AC-L-T130-220,AC_RF:L_Toroid_T130,AWG16 enamel on T130-2,yes,,Wind and measure per docs/inductor-build.md
+RF,L6,1,4.7 uH,Custom,AC-L-T130-470,AC_RF:L_Toroid_T130,AWG16 enamel on T130-2,yes,,Wind and measure per docs/inductor-build.md
+RF,L7,1,10 uH,Custom,AC-L-T130-1000,AC_RF:L_Toroid_T130,AWG16 enamel on T130-2,yes,,Verify SRF and temperature before 160 m power
+RF,C1,1,47 pF,Cornell Dubilier,CD15FD470JO3F,Capacitor_THT:C_Disc_D12.5mm_W5.0mm_P10.00mm,500 V minimum C0G or mica,yes,,Candidate MPN; verify RF current and availability
+RF,C2,1,100 pF,Cornell Dubilier,CD15FD101JO3F,Capacitor_THT:C_Disc_D12.5mm_W5.0mm_P10.00mm,500 V minimum C0G or mica,yes,,Candidate MPN; verify RF current and availability
+RF,C3,1,220 pF,Cornell Dubilier,CD15FD221JO3F,Capacitor_THT:C_Disc_D12.5mm_W5.0mm_P10.00mm,500 V minimum C0G or mica,yes,,Candidate MPN; verify RF current and availability
+RF,C4,1,470 pF,Cornell Dubilier,CD19FD471JO3F,AC_RF:C_HV_P15_D20,500 V minimum C0G or mica,yes,,Candidate MPN; parallel RF parts permitted after documentation
+RF,C5,1,1000 pF,Cornell Dubilier,CD19FD102JO3F,AC_RF:C_HV_P15_D20,1 kV C0G or mica,yes,,Candidate MPN; parallel RF parts permitted after documentation
+RF,C6,1,2200 pF,Cornell Dubilier,CD19FD222JO3F,AC_RF:C_HV_P15_D20,1 kV C0G or mica,yes,,Candidate MPN; parallel RF parts permitted after documentation
+RF,C7,1,4700 pF,Cornell Dubilier,CD19FD472JO3F,AC_RF:C_HV_P15_D20,1 kV C0G or mica,yes,,Candidate MPN; verify heating at low bands
+RF,C20-C23,4,1 nF C0G,Kemet,C315C102J1G5TA,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm,100 V C0G,yes,,Detector AC coupling; equivalent RF C0G permitted
+RF,C24-C25,2,100 nF X7R,Kemet,C315C104M5U5TA,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm,50 V,no,,AD8307 offset decoupling
+RF,C26,1,100 pF C0G,Kemet,C315C101J1G5TA,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm,100 V C0G,no,,Comparator sample coupling
+RF,C27-C28,2,100 nF X7R,Kemet,C315C104M5U5TA,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm,50 V,no,,AD8307 supply decoupling
+RF,C29-C30,2,10 uF 16 V,Panasonic,EEU-FR1C100,Capacitor_THT:CP_Radial_D5.0mm_P2.00mm,16 V low ESR,no,,Local 5 V bulk decoupling
+RF,C31-C33,3,100 nF X7R,Kemet,C315C104M5U5TA,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm,50 V,no,,3.3 V logic decoupling
+RF,T1-T2,2,FT82-43,Fair-Rite,5943002701,AC_RF:Toroid_FT82_Horizontal,20 turn secondary and one turn primary,yes,https://fair-rite.com/product/round-cable-emi-suppression-cores-5943002701/,Use same lot and characterize directivity across 1.8-30 MHz
+RF,U1-U2,2,AD8307,Analog Devices,AD8307ARZ,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,DC to 500 MHz log detector,yes,https://www.analog.com/media/en/technical-documentation/data-sheets/ad8307.pdf,Forward and reflected detector pair
+RF,U3,1,LMV7219,Texas Instruments,LMV7219M5/NOPB,Package_TO_SOT_SMD:SOT-23-5,7 ns comparator,yes,https://www.ti.com/lit/ds/symlink/lmv7219.pdf,Frequency squaring; validate sensitivity at 1 W
+RF,U4-U5,2,SN74HC595N,Texas Instruments,SN74HC595N,Package_DIP:DIP-16_W7.62mm,3.3 V logic,no,https://www.ti.com/lit/ds/symlink/sn74hc595.pdf,Static relay bit store
+RF,U6-U7,2,ULN2803A,STMicroelectronics,ULN2803A,Package_DIP:DIP-18_W7.62mm,50 V and 500 mA per channel,no,https://www.st.com/resource/en/datasheet/uln2803a.pdf,COM to VREL for integrated flyback diodes
+RF,R1-R2,2,40.2 ohm 1 W,Vishay,PR01000104009JA100,Resistor_THT:R_Axial_DIN0614_L14.3mm_D5.7mm_P20.32mm_Horizontal,1 W metal film,yes,,Forward detector T-pad series elements
+RF,R3,1,10.0 ohm 1 W,Vishay,PR01000101009JA100,Resistor_THT:R_Axial_DIN0614_L14.3mm_D5.7mm_P20.32mm_Horizontal,1 W metal film,yes,,Forward detector T-pad shunt
+RF,R4-R5,2,40.2 ohm 1 W,Vishay,PR01000104009JA100,Resistor_THT:R_Axial_DIN0614_L14.3mm_D5.7mm_P20.32mm_Horizontal,1 W metal film,yes,,Reflected detector T-pad series elements
+RF,R6,1,10.0 ohm 1 W,Vishay,PR01000101009JA100,Resistor_THT:R_Axial_DIN0614_L14.3mm_D5.7mm_P20.32mm_Horizontal,1 W metal film,yes,,Reflected detector T-pad shunt
+RF,R7-R8,2,52.3 ohm 1%,Vishay,MRS25000C5239FRP00,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.6 W low inductance,yes,,AD8307 input termination
+RF,R17,1,100 kohm 1%,Yageo,MFR-25FBF52-100K,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.25 W,no,,Comparator input isolation
+RF,R18-R20,3,10 kohm 1%,Yageo,MFR-25FBF52-10K,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.25 W,no,,Comparator bias and RF temperature divider
+RF,R21,1,10 kohm 1%,Yageo,MFR-25FBF52-10K,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.25 W,yes,,OE_N pull-up; disables relay drivers during controller reset
+RF,TH1,1,10 kohm NTC,Vishay,NTCLE100E3103JB0,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm,1% B3977,no,,Thermistor mounted near the high-value inductors
+RF,J1-J2,2,Coax pigtail pads,Custom,AC-COAX-PAD,AC_RF:Coax_Pigtail_5mm,RG-142 or PTFE coax,yes,,Chassis connectors to PCB; shield bonded at entry
+RF,J3,1,Control 2x6,Molex,43045-1200,Connector_Molex:Molex_Micro-Fit_3.0_43045-1200_2x06_P3.00mm_Horizontal,5 A per circuit,no,https://www.molex.com/en-us/products/part-detail/430451200,Keyed RF-to-control harness
+CTRL,A1,1,MicroPython Pyboard v1.1,MicroPython,PYBv1.1,AC_RF:Pyboard_v1.1_Dual_1x16,STM32F405RG 168 MHz; 1 MB flash; 192 KB RAM,yes,https://docs.micropython.org/en/latest/pyboard/hardware/index.html,"Socketed module; preserve USB/microSD; MMA7660 is a 3-axis accelerometer, not a full IMU"
+CTRL,U1,1,ADS1115,Texas Instruments,ADS1115IDGST,Package_SO:VSSOP-10_3x3mm_P0.5mm,16 bit and 860 SPS,yes,https://www.ti.com/lit/ds/symlink/ads1115.pdf,Channels are FWD REV VIN and RF temperature
+CTRL,U6,1,5 V 1.5 A buck,Murata,OKI-78SR-5/1.5-W36-C,Converter_DCDC:Converter_DCDC_Murata_OKI-78SR_Vertical,7-36 V input,yes,https://www.murata.com/products/productdata/8807038812190/oki-78sr.pdf,Feeds Pico display and RF detectors
+CTRL,Q1,1,IRF4905,Infineon,IRF4905PBF,Package_TO_SOT_THT:TO-220-3_Vertical,-55 V P-channel,yes,https://www.infineon.com/dgdl/irf4905pbf.pdf,Reverse-polarity protection
+CTRL,D1,1,1.5KE18A,Littelfuse,1.5KE18A,Diode_THT:D_DO-201AD_P15.24mm_Horizontal,1500 W TVS,yes,https://www.littelfuse.com/media?resourcetype=datasheets&itemid=72b16cbf-f82d-4c71-a7b8-8680dd3439fb,Placed after F1
+CTRL,F1,1,2 A time lag,Littelfuse,0218002.MXP,Fuse:Fuseholder_Clip-5x20mm_Bel_FC-203-22_Lateral_P17.80x5.00mm_D1.17mm_Horizontal,250 V fuse,yes,,User-replaceable 5x20 mm
+CTRL,R13,1,100 kohm 1%,Yageo,MFR-25FBF52-100K,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.25 W,no,,VIN divider upper leg
+CTRL,R15,1,22 kohm 1%,Yageo,MFR-25FBF52-22K,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.25 W,no,,VIN divider lower leg
+CTRL,R16,1,0 ohm link,Yageo,MFR-25FBF52-0R,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.25 W,no,,Single-point AGND to GND link
+CTRL,C1,1,100 nF X7R,Kemet,C315C104M5U5TA,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm,50 V,no,,ADS1115 3.3 V decoupling
+CTRL,C2,1,10 uF 16 V,Panasonic,EEU-FR1C100,Capacitor_THT:CP_Radial_D5.0mm_P2.00mm,16 V low ESR,no,,5 V bulk decoupling
+CTRL,C3,1,100 nF X7R,Kemet,C315C104M5U5TA,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm,50 V,no,,5 V local decoupling
+CTRL,J1,1,DC input 2 pin,Molex,43650-0200,Connector_Molex:Molex_Micro-Fit_3.0_43650-0200_1x02_P3.00mm_Horizontal,5 A,yes,,11-15 V negative-ground input
+CTRL,J2,1,RF control 2x6,Molex,43045-1200,Connector_Molex:Molex_Micro-Fit_3.0_43045-1200_2x06_P3.00mm_Horizontal,5 A,no,,Mate to RF-board harness
+CTRL,J3,1,Panel 2x8,Molex,43045-1600,Connector_Molex:Molex_Micro-Fit_3.0_43045-1600_2x08_P3.00mm_Horizontal,5 A,no,,Keyed front-panel harness
+CTRL,J4,1,Station I/O 1x6,Molex,43650-0600,Connector_Molex:Molex_Micro-Fit_3.0_43650-0600_1x06_P3.00mm_Horizontal,5 A,no,,PTT IN PTT OUT inhibit ground and 3.3 V
+PANEL,DS1,1,2.42 inch OLED I2C,Generic,TBD-SSD1309-I2C,Mechanical:Panel,5 V module,no,,Confirm module pinout and configure it for I2C before purchase
+PANEL,SW1,1,Rotary encoder,Bourns,PEC11R-4215F-S0024,Mechanical:Panel,Mechanical switch,no,,24 detents with push
+PANEL,SW2-SW3,2,Tactile pushbutton,Omron,B3F-4055,Mechanical:Panel,50 mA,no,,Dedicated TUNE and BYPASS buttons
+PANEL,D1-D4,4,LED 5 mm,Kingbright,L-53ID,Mechanical:Panel,10 mA,no,,Use distinct labels in addition to color
+PANEL,R1-R4,4,1 kohm 1%,Yageo,MFR-25FBF52-1K,Mechanical:Panel,0.25 W,no,,One series resistor at each status LED
+MECH,CORE-L4-CORE-L7,4,T130-2,Micrometals,T130-2,Mechanical:Custom,Mix 2 powdered iron,yes,https://www.micrometals.com/products/materials/2/,Do not substitute by color alone; verify AL and losses
+MECH,SH1,1,Detector shield,Custom,AC-SHIELD-RF,Mechanical:Custom,0.8-1.0 mm tinned brass,yes,,Removable shield can with bonded perimeter
+MECH,J-RADIO-J-ANT,2,SO-239 bulkhead,Amphenol RF,83-1R,Mechanical:Custom,500 V peak minimum,yes,https://www.amphenolrf.com/83-1r.html,Rear panel; use N-female only if both ports are changed
+MECH,CHASSIS,1,Aluminum enclosure,Custom,AC-ENCLOSURE-380,Mechanical:Custom,380x280x130 mm and 3 mm wall,yes,,FreeCAD files define the fabrication envelope
+MECH,STANDOFF-RF,8,M3 x 15 mm brass,Generic,M3-15-FF,Mechanical:Custom,M3,no,,RF board supports
+MECH,STANDOFF-CTRL,4,M3 x 10 mm nylon,Generic,M3-10-NYLON,Mechanical:Custom,M3,no,,Control board supports

@@ -18,8 +18,8 @@ matriz de verificação.
 - Gerbers visualizados independentemente;
 - contornos e furos conferidos;
 - ERC/DRC sem violações;
-- esquema e PCB com as mesmas redes;
-- BOM canônica coerente com ambos os netlists;
+- cada esquema e PCB com as mesmas redes: RF, Pico e Pyboard;
+- duas BOMs canônicas coerentes com RF e a controladora correspondente;
 - `SHA256SUMS` conferido depois da transferência.
 
 ## Hardware físico

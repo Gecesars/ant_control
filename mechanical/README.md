@@ -21,7 +21,9 @@ four status light pipes.
 ## Regeneration
 
 Run `./tools/generate-mechanical.sh`. The authoritative parametric source is
-`source/generate_mechanical.py`; generated native, STEP and STL files are
+`source/generate_mechanical.py`. The same command generates the dimensional
+Pyboard model from `source/generate_pyboard_model.py` into
+`hardware/libraries/AC_RF.3dshapes`. Generated native, STEP and STL files are
 committed for review without FreeCAD.
 
 Before fabrication verify bulkhead footprints against the exact purchased
